@@ -6,7 +6,7 @@
 .feedList {
   display: flex;
   flex-direction: column;
-  gap: 0;
+  gap: 16px;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -58,23 +58,26 @@
   border-color: var(--sk-ink, #1c1917);
 }
 
-/* ---------- Postingan bezel-less: aliran flat, pemisah hairline ----------
- * Keputusan desain: bukan kartu berkotak — setiap postingan mengalir sebagai
- * baris penuh di atas latar halaman, dipisah hairline 1px yang sangat halus.
- * Pola ini (dipakai Threads/X) terlihat lebih premium dan content-first
- * dibanding kotak ber-border ala Facebook, konsisten di light & dark mode. */
+/* ---------- Postingan sebagai kartu (pola jejaring sosial) ----------
+ * 2026-11-29, permintaan owner: tampilan beranda "seperti Facebook, bahkan
+ * lebih baik". Setiap postingan kini kartu sendiri di atas latar halaman
+ * (sebelumnya baris flat bezel-less ala Threads), sehingga batas antar
+ * postingan, komposer, dan iklan in-feed jelas di light & dark mode. */
 .postCard {
-  background: transparent;
-  border: none;
-  border-bottom: 1px solid var(--sk-line, #e7e5e4);
-  border-radius: 0;
-  box-shadow: none;
-  padding: 20px 16px 12px;
+  background: var(--sk-surface, #fff);
+  border: 1px solid var(--sk-line, #e7e5e4);
+  border-radius: 16px;
+  box-shadow: 0 1px 2px rgb(28 25 23 / 0.04), 0 10px 24px -18px rgb(28 25 23 / 0.22);
+  padding: 18px 16px 8px;
 }
 @media (min-width: 640px) {
   .postCard {
-    padding: 24px 24px 14px;
+    padding: 20px 22px 10px;
   }
+}
+@media (max-width: 639px) {
+  .feedList { gap: 10px; }
+  .postCard { border-radius: 14px; }
 }
 
 

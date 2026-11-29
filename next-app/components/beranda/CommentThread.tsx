@@ -1,5 +1,6 @@
 'use client';
 
+import { AvatarImage } from '@/components/ui/AvatarImage';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { LoaderCircle, RefreshCw, Send, X } from 'lucide-react';
 import { ApiComment, getComments, postComment } from '@/lib/feed-interactions';
@@ -106,7 +107,7 @@ export function CommentThread({ postId, postAuthor, onCountChange, onNotice }: P
             const name = comment.profiles?.username || comment.profiles?.display_name || b.brUserFallback;
             return <li key={comment.id} className={styles.commentItem}>
               <span className={styles.commentAvatar} aria-hidden="true">
-                {comment.profiles?.avatar_url ? <img src={comment.profiles.avatar_url} alt="" loading="lazy" /> : initialsOf(name)}
+                <AvatarImage src={comment.profiles?.avatar_url} fallback={initialsOf(name)} />
               </span>
               <div className={styles.commentBody}>
                 <div className={styles.commentHead}>

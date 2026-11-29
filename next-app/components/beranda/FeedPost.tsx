@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { Bookmark, Flag, Globe2, Heart, Link2, MessageCircle, MoreHorizontal, Users } from 'lucide-react';
 import { CommentThread } from './CommentThread';
+import { AvatarImage } from '@/components/ui/AvatarImage';
 import { reportPost } from '@/lib/actions/reports';
 import { REPORT_REASON_LABELS, type ReportReason } from '@/lib/report-reasons';
 import { usePreferences } from '@/lib/preferences';
@@ -250,7 +251,7 @@ export function FeedPost({ post, currentUserId, saved, actions, onNotice }: Prop
     <article className={styles.postCard} aria-labelledby={`post-title-${post.id}`}>
       <header className={styles.postHeader}>
         <span className={styles.avatar} aria-hidden="true">
-          {post.avatarUrl ? <img src={post.avatarUrl} alt="" loading="lazy" /> : post.initials}
+          <AvatarImage src={post.avatarUrl} fallback={post.initials} />
         </span>
         <div className={styles.authorMeta}>
           <div className={styles.nameRow}>
