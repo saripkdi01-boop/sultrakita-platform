@@ -1,0 +1,78 @@
+/* Sidebar bersama (desktop + drawer HP): kartu tamu, "Lihat selengkapnya",
+   skeleton profil, dan tautan informasi. Selektor diawali kontainer sidebar
+   agar menang dari lapisan gaya lama di globals.css tanpa !important. */
+
+.desktop-sidebar .sidebar-guest-card,
+.mobile-drawer .sidebar-guest-card {
+  display: grid;
+  gap: 6px;
+  margin: 0 0 6px;
+  padding: 16px;
+  border: 1px solid var(--theme-border, #d8e6df);
+  border-radius: 16px;
+  background: linear-gradient(135deg, var(--theme-primary-soft, #e3f3ee), var(--theme-surface, #fff));
+  color: var(--theme-text, #16352d);
+}
+.desktop-sidebar .sidebar-guest-icon,
+.mobile-drawer .sidebar-guest-icon {
+  display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%;
+  background: var(--theme-surface, #fff); color: var(--theme-primary, #087f70);
+  border: 1px solid var(--theme-border, #d8e6df);
+}
+.desktop-sidebar .sidebar-guest-card strong,
+.mobile-drawer .sidebar-guest-card strong { font-size: 14px; line-height: 1.3; }
+.desktop-sidebar .sidebar-guest-card p,
+.mobile-drawer .sidebar-guest-card p { margin: 0; font-size: 12px; line-height: 1.5; color: var(--theme-text-muted, #60736d); }
+.desktop-sidebar .sidebar-guest-actions,
+.mobile-drawer .sidebar-guest-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 6px; }
+.desktop-sidebar .sidebar-guest-btn,
+.mobile-drawer .sidebar-guest-btn {
+  display: inline-flex; align-items: center; justify-content: center; min-height: 40px; border-radius: 999px;
+  font-size: 13px; font-weight: 800; text-decoration: none;
+}
+.desktop-sidebar .sidebar-guest-btn.is-ghost,
+.mobile-drawer .sidebar-guest-btn.is-ghost {
+  border: 1px solid var(--theme-border, #d8e6df); background: var(--theme-surface, #fff); color: var(--theme-text, #16352d);
+}
+.desktop-sidebar .sidebar-guest-btn.is-primary,
+.mobile-drawer .sidebar-guest-btn.is-primary { border: 0; background: #0e6258; color: #fff; }
+.desktop-sidebar .sidebar-guest-btn.is-primary:hover,
+.mobile-drawer .sidebar-guest-btn.is-primary:hover { background: #075b50; color: #fff; }
+html[data-theme='dark'] .desktop-sidebar .sidebar-guest-btn.is-primary,
+html[data-theme='dark'] .mobile-drawer .sidebar-guest-btn.is-primary { background: #61d1c0; color: #0b1f1a; }
+
+/* Tombol "Lihat selengkapnya" memakai gaya .menu-item; hapus gaya bawaan <button>. */
+.menu-section .menu-item.menu-item-more {
+  width: 100%; border: 0; background: transparent; font: inherit; text-align: left; cursor: pointer;
+}
+.menu-section .menu-item.menu-item-more .menu-item-icon {
+  background: var(--theme-surface-muted, #eef5f1); border-radius: 50%;
+}
+.menu-section .menu-item.menu-item-more svg { transition: transform .18s ease; }
+.menu-section .menu-item.menu-item-more svg.rotate-180 { transform: rotate(180deg); }
+
+/* Placeholder tinggi tetap selama status login dicek (cegah lompatan tata letak). */
+.desktop-sidebar .profile-mini-skeleton,
+.mobile-drawer .profile-mini-skeleton {
+  height: 66px; margin: 0 0 6px; padding: 0; border: 0; border-radius: 16px;
+  background: linear-gradient(100deg, var(--theme-surface-muted, #eef5f1) 30%, var(--theme-surface, #fff) 50%, var(--theme-surface-muted, #eef5f1) 70%);
+  background-size: 220% 100%; animation: sidebar-skeleton 1.4s ease-in-out infinite;
+}
+@keyframes sidebar-skeleton { from { background-position: 100% 0; } to { background-position: -100% 0; } }
+
+.desktop-sidebar .sidebar-legal {
+  display: flex; flex-wrap: wrap; gap: 4px 10px; padding: 12px 10px 6px; font-size: 11px;
+}
+.desktop-sidebar .sidebar-legal a { color: var(--theme-text-muted, #60736d); text-decoration: none; }
+.desktop-sidebar .sidebar-legal a:hover { color: var(--theme-primary, #087f70); text-decoration: underline; }
+.desktop-sidebar .sidebar-footer > small { display: block; padding: 0 10px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .desktop-sidebar .profile-mini-skeleton, .mobile-drawer .profile-mini-skeleton { animation: none; }
+  .menu-section .menu-item.menu-item-more svg { transition: none; }
+}
+
+/* Mode sidebar ciut (ikon saja): judul section & akordeon disembunyikan agar
+   teks tidak terlipat di kolom 76px. */
+.desktop-sidebar.collapsed .menu-title,
+.desktop-sidebar.collapsed .menu-title-button { display: none; }
