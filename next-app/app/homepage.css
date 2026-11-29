@@ -340,7 +340,39 @@ html[data-theme='dark'] .hm .hm-door-icon { color: var(--terra); }
 .hm .hm-work-facts dt { font-size: .75rem; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
 .hm .hm-work-facts dd { margin: 0; }
 .hm .hm-work-link { margin-top: auto; min-height: 48px; }
-.hm .hm-proof-strip { display: grid; gap: var(--gap); margin-top: var(--gap); }
+/* Dua tingkat: "Proyek terbaru" (besar, 2 kolom) lalu "Karya sebelumnya" (3 kolom). */
+.hm .hm-portfolio-label {
+  display: flex; align-items: center; gap: 12px; margin: 0 0 20px;
+  font-size: .8125rem; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; color: var(--muted);
+}
+.hm .hm-portfolio-label::after { content: ''; flex: 1; height: 1px; background: var(--line); }
+.hm .hm-portfolio-label--previous { margin-top: 56px; }
+@media (min-width: 900px) {
+  .hm .hm-portfolio--latest { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 32px; }
+}
+.hm .hm-work-tags { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 12px; }
+.hm .hm-work-tags .hm-badge { margin: 0; }
+.hm .hm-work-new {
+  display: inline-block; padding: 4px 10px; border-radius: 999px; background: var(--terra-deep); color: var(--on-terra);
+  font-size: .75rem; font-weight: 800; letter-spacing: .04em;
+}
+.hm .hm-work-status {
+  display: inline-flex; align-items: center; gap: 6px; font-size: .75rem; font-weight: 700; color: var(--muted);
+}
+.hm .hm-work-status::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
+.hm .hm-work-status.is-live { color: var(--teal); }
+.hm .hm-work-status.is-pratinjau { color: color-mix(in srgb, var(--gold) 45%, var(--ink)); }
+.hm .hm-work--featured { border-color: color-mix(in srgb, var(--terra) 22%, var(--line)); box-shadow: var(--shadow); }
+.hm .hm-work--featured .hm-work-stage { height: 340px; }
+.hm .hm-work--featured .hm-work-phone { width: 148px; max-height: 310px; }
+.hm .hm-work--featured .hm-work-stage.has-desktop { padding-right: 28px; }
+.hm .hm-work--featured .hm-work-desktop { left: 28px; top: 40px; width: 72%; }
+.hm .hm-work--featured .hm-work-body { padding: 28px 28px 30px; }
+.hm .hm-work--featured .hm-h3 { font-size: 1.375rem; }
+@media (min-width: 900px) and (max-width: 1099px) {
+  .hm .hm-work--featured .hm-work-desktop { width: 66%; }
+}
+.hm .hm-proof-strip { display: grid; gap: var(--gap); margin-top: 56px; }
 @media (min-width: 900px) { .hm-proof-strip.has-photo { grid-template-columns: 1.4fr 1fr; } }
 .hm .hm-testimonial {
   margin: 0; padding: 28px; border-radius: var(--radius-card); background: var(--surface);

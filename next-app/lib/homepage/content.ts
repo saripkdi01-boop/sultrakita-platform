@@ -160,9 +160,23 @@ export const MARKET_ANCHOR = {
 /* Bukti nyata                                                         */
 /* ------------------------------------------------------------------ */
 
+/**
+ * PORTOFOLIO — cara menambah proyek baru ("spot berikutnya"):
+ *   1. Simpan tangkapan layar ASLI ke /public/images/homepage/portfolio-<id>-mobile.jpg
+ *      (640×1385, ≤150 KB) dan opsional portfolio-<id>-desktop.jpg (1280×800).
+ *   2. Tambahkan satu objek di PORTFOLIO dengan `addedAt` = tanggal masuk portofolio.
+ *   3. Selesai. Urutan dihitung otomatis: `LATEST_COUNT` proyek terbaru tampil besar
+ *      di baris "Proyek terbaru", sisanya turun ke "Karya sebelumnya".
+ * Jangan menulis klaim/angka yang tidak bisa dibuka di situsnya sendiri.
+ */
 export type PortfolioItem = {
   id: string;
+  /** Label jenis proyek, mis. "Company profile", "Proyek klien". */
   kind: string;
+  /** 'live' = sudah tayang dengan data asli; 'pratinjau' = draf menunggu data klien. */
+  status: 'live' | 'pratinjau';
+  /** Tanggal masuk portofolio (YYYY-MM-DD) — hanya untuk urutan, tidak ditampilkan. */
+  addedAt: string;
   title: string;
   problem: string;
   outcome: string;
@@ -174,10 +188,45 @@ export type PortfolioItem = {
   desktopAlt?: string;
 };
 
+/** Jumlah proyek terbaru yang ditampilkan besar di atas. */
+export const LATEST_COUNT = 2;
+
 export const PORTFOLIO: PortfolioItem[] = [
   {
+    id: 'psi-kendari',
+    kind: 'Portal berita & data',
+    status: 'live',
+    addedAt: '2026-11-29',
+    title: 'PSI Kendari — portal berita & data pemilu Kota Kendari',
+    problem: 'Kabar partai, berita daerah, dan data pemilu tersebar di banyak kanal.',
+    outcome: 'Satu portal: Data Pemilu DPRD Kota Kendari 2024 bersumber KPU, kanal klarifikasi, agregasi berita politik, pencarian, dan mode gelap.',
+    url: 'https://psi-kendari-website.vercel.app/',
+    urlLabel: 'situs PSI Kendari',
+    mobileShot: '/images/homepage/portfolio-psi-mobile.jpg',
+    mobileAlt: 'Tampilan HP halaman Data Pemilu Kendari 2024 di situs PSI Kendari',
+    desktopShot: '/images/homepage/portfolio-psi-desktop.jpg',
+    desktopAlt: 'Tampilan desktop halaman Data Pemilu Kendari 2024 di situs PSI Kendari',
+  },
+  {
+    id: 'cahyo-konstruksi',
+    kind: 'Company profile',
+    status: 'pratinjau',
+    addedAt: '2026-11-29',
+    title: 'PT Cahyo Jaya Konstruksi — kontraktor umum, Kendari',
+    problem: 'Calon klien sulit menilai kontraktor tanpa profil, layanan, dan alur kerja yang jelas.',
+    outcome: 'Company profile: 6 bidang pekerjaan, standar kerja, alur proyek, dan konsultasi WhatsApp. Versi pratinjau — foto & data proyek asli menyusul dari klien.',
+    url: 'https://pt-cahyo-jaya-konstruksi.vercel.app/',
+    urlLabel: 'pratinjau situs',
+    mobileShot: '/images/homepage/portfolio-cahyo-mobile.jpg',
+    mobileAlt: 'Tampilan HP bagian Standar Kerja di website PT Cahyo Jaya Konstruksi',
+    desktopShot: '/images/homepage/portfolio-cahyo-desktop.jpg',
+    desktopAlt: 'Tampilan desktop bagian Bidang Pekerjaan Konstruksi di website PT Cahyo Jaya Konstruksi',
+  },
+  {
     id: 'senten',
-    kind: 'Proyek klien · Live',
+    kind: 'Proyek klien',
+    status: 'live',
+    addedAt: '2026-11-26',
     title: 'Website personal agen properti — Senten Febrari Kadir Massa, Kendari',
     problem: 'Listing tersebar di brosur dan chat.',
     outcome: 'Personal branding + katalog Bumi Samarkand & Villa Madinah Land, simulasi KPR, tombol WhatsApp. Live dan dikelola klien.',
@@ -191,7 +240,9 @@ export const PORTFOLIO: PortfolioItem[] = [
   },
   {
     id: 'grahaos',
-    kind: 'Produk kami · Live',
+    kind: 'Produk kami',
+    status: 'live',
+    addedAt: '2026-11-26',
     title: 'GrahaOS — sistem operasi untuk developer properti',
     problem: 'Proyek, keuangan, dan legal dicatat di spreadsheet terpisah.',
     outcome: 'SaaS multi-tenant: proyek, keuangan, inventori, legal, dan CRM dalam satu sistem. Live, database penuh sudah dimigrasi.',
@@ -202,7 +253,9 @@ export const PORTFOLIO: PortfolioItem[] = [
   },
   {
     id: 'sukiapps',
-    kind: 'Platform kami · Live',
+    kind: 'Platform kami',
+    status: 'live',
+    addedAt: '2026-11-26',
     title: 'Suki Apps — ekosistem digital Sulawesi Tenggara',
     problem: 'Layanan lokal tersebar di banyak aplikasi dan grup chat.',
     outcome: 'Marketplace, properti, lowongan, komunitas, dan direktori bisnis dalam satu ekosistem. Live di produksi — halaman yang sedang kamu baca.',
@@ -212,6 +265,15 @@ export const PORTFOLIO: PortfolioItem[] = [
     mobileAlt: 'Tampilan HP beranda Suki Apps',
   },
 ];
+
+/** Portofolio terurut terbaru → terlama (urutan array dipakai sebagai penentu bila tanggal sama). */
+export function splitPortfolio(items: PortfolioItem[] = PORTFOLIO) {
+  const sorted = items
+    .map((item, index) => ({ item, index }))
+    .sort((a, b) => b.item.addedAt.localeCompare(a.item.addedAt) || a.index - b.index)
+    .map(({ item }) => item);
+  return { latest: sorted.slice(0, LATEST_COUNT), previous: sorted.slice(LATEST_COUNT) };
+}
 
 export const TESTIMONIAL = {
   /** false = belum ada kutipan terverifikasi; JANGAN isi dengan kutipan karangan. */
