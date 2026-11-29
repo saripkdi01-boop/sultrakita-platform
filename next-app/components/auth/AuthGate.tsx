@@ -81,6 +81,21 @@ function strength(password: string) {
   return score;
 }
 
+// Normalisasi nomor Indonesia ke E.164 (+62...): terima 08xx, 62xx, +62xx,
+// atau 8xx tanpa 0. Supabase signInWithOtp/verifyOtp wajib format E.164.
+function normalizePhone(raw: string) {
+  const digits = raw.replace(/[^\d+]/g, '');
+  if (digits.startsWith('+62')) return digits;
+  if (digits.startsWith('62')) return `+${digits}`;
+  if (digits.startsWith('0')) return `+62${digits.slice(1)}`;
+  if (digits.startsWith('8')) return `+62${digits}`;
+  return digits;
+}
+
+function isValidPhone(raw: string) {
+  return /^\+62[0-9]{8,13}$/.test(normalizePhone(raw));
+}
+
 const fieldClass = 'auth-input h-12 w-full rounded-[14px] border border-[#dce8e3] bg-[#fbfdfc] pl-11 pr-4 text-[14px] font-medium text-[#173f39] outline-none transition placeholder:text-[#9aada8] hover:border-[#c5dad3] focus:border-[#188875] focus:bg-white focus:ring-4 focus:ring-[#188875]/10';
 
 export function AuthGate({
@@ -100,9 +115,15 @@ export function AuthGate({
   const [username, setUsername] = useState('');
   const [fullName, setFullName] = useState('');
   const [showPassword, setShowPassword] = useState(false);
-  const [busy, setBusy] = useState<'email'|'google'|'facebook'|null>(null);
+  const [busy, setBusy] = useState<'email'|'google'|'facebook'|'phone'|null>(null);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  // Metode form di bawah tombol sosial: email+password (default, perilaku lama)
+  // atau login/daftar nomor HP via OTP SMS Supabase.
+  const [method, setMethod] = useState<'email' | 'phone'>('email');
+  const [phone, setPhone] = useState('');
+  const [otp, setOtp] = useState('');
+  const [phoneStep, setPhoneStep] = useState<'send' | 'verify'>('send');
   const [signupAvatar, setSignupAvatar] = useState<File | null>(null);
   const [signupAvatarPreview, setSignupAvatarPreview] = useState('');
   const [remember, setRemember] = useState(true);
@@ -110,6 +131,11 @@ export function AuthGate({
 
   const t = mergeLabels(getCoreLabels(language), language);
   const score = useMemo(() => strength(password), [password]);
+
+  // Label khusus HP: hanya ada di kamus id/en; bahasa lain fallback ke
+  // Indonesia (jangan tampilkan undefined).
+  const ph = (key: string, fallback: string) =>
+    (t as Record<string, string | undefined>)[key] ?? fallback;
 
   useEffect(() => {
     if (params.get('error')) setError(t.authErrSocialSession);
@@ -165,6 +191,77 @@ export function AuthGate({
     if (authError) { setBusy(null); setError(authError.message); }
   }
 
+  // Alur pasca-login yang sama untuk login email & OTP HP: klaim referral
+  // (best-effort) + redirect admin-aware, lalu dorong ke tujuan.
+  async function finishLogin() {
+    claimReferralBestEffort();
+    let dest = safeRedirect(params.get('redirect'));
+    if ((dest === '/dashboard' || dest === '/') && supabase) {
+      try {
+        const { data: { user } } = await supabase.auth.getUser();
+        if (user?.id) {
+          const { data: profile } = await supabase
+            .from('profiles')
+            .select('role')
+            .eq('id', user.id)
+            .maybeSingle();
+          const role = (profile as { role?: string } | null)?.role;
+          if (role === 'admin' || role === 'super_admin') dest = '/dashboard/admin';
+        }
+      } catch {
+        // Abaikan — tetap ke tujuan default.
+      }
+    }
+    router.push(dest);
+  }
+
+  // Login/daftar nomor HP via OTP SMS Supabase.
+  // BLOKIR SAAT INI: provider Phone masih `false` di dashboard Supabase
+  // (Auth → Providers → Phone) — signInWithOtp akan error sampai di-enable
+  // + kredensial SMS (Twilio) terisi. Pesan error-nya dipetakan ke label
+  // ramah, bukan pesan mentah GoTrue.
+  async function sendPhoneOtp(event?: FormEvent) {
+    event?.preventDefault();
+    if (!supabase) { setError(t.authErrNotConfigured); return; }
+    const normalized = normalizePhone(phone);
+    if (!isValidPhone(phone)) {
+      setError(ph('authPhoneErrInvalid', 'Nomor HP tidak valid. Gunakan nomor Indonesia, contoh: 0812 3456 7890.'));
+      return;
+    }
+    setBusy('phone'); setError(''); setNotice('');
+    const { error: authError } = await supabase.auth.signInWithOtp({ phone: normalized });
+    setBusy(null);
+    if (authError) {
+      setError(/phone/i.test(authError.message)
+        ? ph('authPhoneErrNotEnabled', 'Login nomor HP belum aktif di server. Silakan masuk dengan Google atau email untuk saat ini.')
+        : authError.message);
+      return;
+    }
+    setPhoneStep('verify');
+    setNotice(ph('authPhoneNoticeSent', 'Kode OTP dikirim via SMS. Cek pesan masuk kamu.'));
+  }
+
+  async function verifyPhoneOtp(event: FormEvent) {
+    event.preventDefault();
+    if (!supabase) { setError(t.authErrNotConfigured); return; }
+    const code = otp.replace(/\D/g, '');
+    if (code.length < 6) {
+      setError(ph('authPhoneErrOtpShort', 'Kode OTP 6 digit. Periksa SMS kamu.'));
+      return;
+    }
+    setBusy('phone'); setError(''); setNotice('');
+    const { data, error: authError } = await supabase.auth.verifyOtp({
+      phone: normalizePhone(phone), token: code, type: 'sms',
+    });
+    setBusy(null);
+    if (authError) { setError(authError.message); return; }
+    if (!data.session) {
+      setError(ph('authPhoneErrNoSession', 'Kode benar tapi sesi belum terbentuk. Coba kirim ulang kode.'));
+      return;
+    }
+    await finishLogin();
+  }
+
   async function submit(event: FormEvent) {
     event.preventDefault();
     if (!supabase) { setError(t.authErrNotConfigured); return; }
@@ -180,7 +277,11 @@ export function AuthGate({
         email, password, options: { data: {
           username, full_name: fullName,
           ...(utm ? { utm_source: utm.utm_source, utm_medium: utm.utm_medium, utm_campaign: utm.utm_campaign } : {}),
-        } }
+        },
+        // Link konfirmasi email HARUS kembali ke /auth/callback (tukar code
+        // jadi sesi + klaim referral/UTM). Tanpa ini Supabase mengarah ke
+        // Site URL dan sesi tidak terbentuk.
+        emailRedirectTo: `${window.location.origin}/auth/callback` }
       });
       if (authError) setError(authError.message);
       else if (data.session) {
@@ -205,27 +306,8 @@ export function AuthGate({
       else {
         // Pengguna yang login via link referral namun belum terklaim (mis. signup
         // butuh verifikasi email): coba klaim sekarang, best-effort.
-        claimReferralBestEffort();
-        // Admin-aware redirect: akun admin/super_admin TANPA tujuan eksplisit
-        // langsung diarahkan ke /dashboard/admin. Best-effort.
-        let dest = safeRedirect(params.get('redirect'));
-        if ((dest === '/dashboard' || dest === '/') && supabase) {
-          try {
-            const { data: { user } } = await supabase.auth.getUser();
-            if (user?.id) {
-              const { data: profile } = await supabase
-                .from('profiles')
-                .select('role')
-                .eq('id', user.id)
-                .maybeSingle();
-              const role = (profile as { role?: string } | null)?.role;
-              if (role === 'admin' || role === 'super_admin') dest = '/dashboard/admin';
-            }
-          } catch {
-            // Abaikan — tetap ke tujuan default.
-          }
-        }
-        router.push(dest);
+        // Redirect admin-aware ikut di finishLogin (dipakai juga OTP HP).
+        await finishLogin();
       }
     }
     setBusy(null);
@@ -312,10 +394,17 @@ export function AuthGate({
             )}
           </div>
 
-          <div className="my-5 flex items-center gap-3 text-[10px] font-bold uppercase tracking-[.12em] text-[#a0b1ac]">
-            <span className="h-px flex-1 bg-[#e7efec]" /> {t.authOrEmail} <span className="h-px flex-1 bg-[#e7efec]" />
+          {/* Tiga cara masuk/daftar: Google (di atas) + Email + Nomor HP. */}
+          <div className="mt-5 grid grid-cols-2 rounded-[15px] bg-[#eef6f2] p-1" aria-label={ph('authMethodLabel', 'Cara masuk')}>
+            <button type="button" onClick={() => { setMethod('email'); setError(''); setNotice(''); }} aria-current={method === 'email'} className={`min-h-10 rounded-[11px] text-[13px] font-extrabold transition focus:outline-none focus:ring-2 focus:ring-[#188875]/20 ${method === 'email' ? 'bg-white text-[#153e38] shadow-sm' : 'text-[#718a84] hover:text-[#476961]'}`}>{t.profileEmail}</button>
+            <button type="button" onClick={() => { setMethod('phone'); setError(''); setNotice(''); }} aria-current={method === 'phone'} className={`min-h-10 rounded-[11px] text-[13px] font-extrabold transition focus:outline-none focus:ring-2 focus:ring-[#188875]/20 ${method === 'phone' ? 'bg-white text-[#153e38] shadow-sm' : 'text-[#718a84] hover:text-[#476961]'}`}>{ph('authMethodPhone', 'Nomor HP')}</button>
           </div>
 
+          <div className="my-5 flex items-center gap-3 text-[10px] font-bold uppercase tracking-[.12em] text-[#a0b1ac]">
+            <span className="h-px flex-1 bg-[#e7efec]" /> {method === 'phone' ? ph('authOrPhone', 'atau nomor HP') : t.authOrEmail} <span className="h-px flex-1 bg-[#e7efec]" />
+          </div>
+
+          {method === 'email' ? (
           <form onSubmit={submit} className="space-y-2.5">
             {mode === 'signup' && (
               <>
@@ -397,6 +486,40 @@ export function AuthGate({
               <ArrowRight size={16} className="transition-transform group-hover:translate-x-0.5" />
             </button>
           </form>
+          ) : (
+          <form onSubmit={phoneStep === 'send' ? sendPhoneOtp : verifyPhoneOtp} className="space-y-2.5">
+            {phoneStep === 'send' ? (
+              <>
+                <div className="relative">
+                  <label className="sr-only" htmlFor="phone">{ph('authMethodPhone', 'Nomor HP')}</label>
+                  <span className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-[13px] font-black text-[#78938c]" aria-hidden="true">+62</span>
+                  <input id="phone" type="tel" required value={phone} onChange={event => setPhone(event.target.value)} className={fieldClass} placeholder={ph('authPhonePlaceholder', '812 3456 7890')} autoComplete="tel" inputMode="tel" />
+                </div>
+                <p className="px-0.5 text-[11px] leading-5 text-[#718983]">{ph('authPhoneNewAccountNote', 'Kode OTP dikirim via SMS. Nomor baru otomatis dibuatkan akun.')}</p>
+              </>
+            ) : (
+              <>
+                <div className="relative">
+                  <label className="sr-only" htmlFor="otp">{ph('authPhoneOtpLabel', 'Kode OTP')}</label>
+                  <ShieldCheck className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-[#78938c]" size={16} aria-hidden="true" />
+                  <input id="otp" type="text" required value={otp} onChange={event => setOtp(event.target.value.replace(/\D/g, '').slice(0, 6))} className={`${fieldClass} tracking-[0.3em]`} placeholder={ph('authPhoneOtpPlaceholder', '6 digit kode SMS')} autoComplete="one-time-code" inputMode="numeric" />
+                </div>
+                <div className="flex items-center justify-between px-0.5 text-[11px]">
+                  <button type="button" onClick={() => { setPhoneStep('send'); setOtp(''); setError(''); setNotice(''); }} className="font-extrabold text-[#188875] hover:underline focus:outline-none focus:ring-2 focus:ring-[#188875]/20">{ph('authPhoneChangeNumber', 'Ganti nomor')}</button>
+                  <button type="button" disabled={!!busy} onClick={() => void sendPhoneOtp()} className="font-extrabold text-[#188875] hover:underline focus:outline-none focus:ring-2 focus:ring-[#188875]/20 disabled:opacity-50">{ph('authPhoneResend', 'Kirim ulang kode')}</button>
+                </div>
+              </>
+            )}
+
+            {error && <div role="alert" className="rounded-[13px] border border-[#f4d9d3] bg-[#fff7f5] p-3 text-[11px] leading-5 text-[#a84f40]">{error}</div>}
+            {notice && <div role="status" className="rounded-[13px] border border-[#d0eadf] bg-[#f0faf5] p-3 text-[11px] leading-5 text-[#187461]">{notice}</div>}
+
+            <button type="submit" disabled={!!busy} className="group mt-0.5 inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-[14px] bg-[#103f38] px-4 text-[13px] font-extrabold text-white shadow-[0_10px_26px_rgba(16,63,56,.17)] transition hover:-translate-y-px hover:bg-[#15594f] focus:outline-none focus:ring-4 focus:ring-[#188875]/20 disabled:cursor-wait disabled:opacity-60">
+              {busy === 'phone' ? t.authProcessing : phoneStep === 'send' ? ph('authPhoneSendOtp', 'Kirim kode OTP') : ph('authPhoneVerifyCta', 'Verifikasi & masuk')}
+              <ArrowRight size={16} className="transition-transform group-hover:translate-x-0.5" />
+            </button>
+          </form>
+          )}
 
           <p className="mt-4 text-center text-[10px] leading-4.5 text-[#8ba29c]">
             {t.authTermsPrefix} <a href="/legal/terms" className="font-extrabold text-[#188875] hover:underline">{t.authTermsLink}</a> {t.authAnd} <a href="/legal/privacy" className="font-extrabold text-[#188875] hover:underline">{t.authPrivacyLink}</a> SUKI Apps.
