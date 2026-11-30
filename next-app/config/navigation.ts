@@ -4,21 +4,18 @@ import {
   AlertTriangle,
   Bookmark,
   BriefcaseBusiness,
-  Check,
-  Clock3,
-  CreditCard,
   FileText,
   HelpCircle,
   Home,
   Inbox,
   KeyRound,
   Languages,
-  Link2,
   LockKeyhole,
+  MapPin,
   Megaphone,
   Palette,
+  Settings,
   Shield,
-  Store,
   type LucideIcon,
 } from 'lucide-react';
 import {
@@ -26,7 +23,6 @@ import {
   SukiIconBisnis,
   SukiIconGames,
   SukiIconJobs,
-  SukiIconKampung,
   SukiIconKomunitas,
   SukiIconMarketplace,
   SukiIconPesan,
@@ -79,30 +75,65 @@ export type MenuItemConfig = {
   active?: boolean;
   interactive?: 'campaign';
   requiredRole?: 'seller' | 'admin';
+  /** Hanya tampil untuk pengguna yang sudah masuk (menu pribadi). */
+  requiresAuth?: boolean;
 };
 
-export const menuSections: { title: string; items: MenuItemConfig[] }[] = [
+export type MenuSectionConfig = {
+  title: string;
+  items: MenuItemConfig[];
+  /** Section berupa akordeon yang tertutup secara default. */
+  collapsible?: boolean;
+  /** Tampilkan N item pertama + tombol "Lihat selengkapnya" (pola sidebar jejaring sosial). */
+  previewCount?: number;
+  /** Section hanya untuk pengguna yang sudah masuk. */
+  requiresAuth?: boolean;
+};
+
+/* Audit 2026-11-29 (permintaan owner: "sidebar belum menampilkan menu yang sesuai"):
+   - Enam pintu utama di beranda (Marketplace, Properti, Lowongan, Komunitas, Bisnis,
+     Kendari) kini semuanya ada di section pertama. Sebelumnya Lowongan, Direktori
+     Bisnis, dan Kendari tersembunyi di akordeon "EKOSISTEM SUKI" yang tertutup, dan
+     SUKI Properti muncul dua kali.
+   - Menu pribadi (Tersimpan, Properti Saya, Pesan Properti, Lamaran Saya) hanya untuk
+     pengguna yang sudah masuk; tamu tidak lagi diarahkan ke halaman yang butuh login.
+   - Item yang menunjuk ke halaman yang tidak berkaitan dihapus: "Manajemen waktu"
+     (→ /dashboard), "Permintaan perangkat"/"Riwayat tautan" (→ /security-center),
+     "Aktivitas iklan terkini" (→ /help-center), "Pesanan dan pembayaran" (duplikat
+     Pesan Properti), dan "SUKI Partner" (#partner, tidak ada halamannya).
+   - "Pengaturan" kini ke /settings (halaman pengaturan yang sebenarnya). */
+export const menuSections: MenuSectionConfig[] = [
   {
-    title: 'Pintasan Anda',
+    title: 'Jelajah SUKI',
+    previewCount: 7,
     items: [
       { label: 'Beranda', route: '/beranda', icon: lucide(Home) },
       { label: 'SUKI Marketplace', route: '/marketplace', icon: suki(SukiIconMarketplace) },
       { label: 'SUKI Properti', route: '/properti', icon: suki(SukiIconProperti) },
-      { label: 'SUKI Chat', route: '/chat', icon: suki(SukiIconPesan), badge: 'Segera' },
+      { label: 'SUKI Jobs', route: '/jobs', icon: suki(SukiIconJobs) },
       { label: 'Grup', route: '/groups', icon: suki(SukiIconKomunitas) },
+      { label: 'Direktori Bisnis', route: '/Business', icon: suki(SukiIconBisnis) },
+      { label: 'Jelajah Kendari', route: '/kendari', icon: lucide(MapPin) },
+      { label: 'SUKI Campaign Hub', route: '/campaigns', icon: lucide(Megaphone), badge: 'LIVE', interactive: 'campaign' },
+      { label: 'SUKI Web Studio', route: '/web-studio', icon: suki(SukiIconWebStudio) },
+      { label: 'SUKI Games', route: '/games', icon: suki(SukiIconGames) },
+      { label: 'Ajak Teman', route: '/ajak-teman', icon: suki(SukiIconAjakTeman) },
+      { label: 'SUKI Chat', route: '/chat', icon: suki(SukiIconPesan), badge: 'Segera' },
     ],
   },
   {
-    title: 'Menu Utama',
+    title: 'Pintasan Anda',
+    requiresAuth: true,
     items: [
-      { label: 'Tersimpan', route: '/marketplace/profile#saved', icon: lucide(Bookmark) },
-      { label: 'Ajak Teman', route: '/ajak-teman', icon: suki(SukiIconAjakTeman), badge: 'NEW' },
-      { label: 'Properti Saya', route: '/dashboard/properties', icon: lucide(KeyRound) },
-      { label: 'Pesan Properti', route: '/dashboard/inquiries', icon: lucide(Inbox) },
+      { label: 'Tersimpan', route: '/beranda?tab=saved', icon: lucide(Bookmark), requiresAuth: true },
+      { label: 'Lamaran Saya', route: '/jobs/applications', icon: lucide(BriefcaseBusiness), requiresAuth: true },
+      { label: 'Properti Saya', route: '/dashboard/properties', icon: lucide(KeyRound), requiresAuth: true },
+      { label: 'Pesan Properti', route: '/dashboard/inquiries', icon: lucide(Inbox), requiresAuth: true },
     ],
   },
   {
     title: 'Bantuan dan Dukungan',
+    collapsible: true,
     items: [
       { label: 'Pusat Perlindungan Penipuan', route: '/security-center', icon: lucide(Shield) },
       { label: 'Dukungan', route: '/support', icon: lucide(HelpCircle) },
@@ -112,34 +143,23 @@ export const menuSections: { title: string; items: MenuItemConfig[] }[] = [
   },
   {
     title: 'Pengaturan dan Privasi',
+    collapsible: true,
     items: [
-      { label: 'Pengaturan', route: '/dashboard', icon: lucide(Palette) },
+      { label: 'Pengaturan', route: '/settings', icon: lucide(Settings), requiresAuth: true },
       { label: 'Pusat Privasi', route: '/security-center', icon: lucide(LockKeyhole) },
-      { label: 'Manajemen waktu', route: '/dashboard', icon: lucide(Clock3) },
-      { label: 'Permintaan perangkat', route: '/security-center', icon: lucide(Check) },
-      { label: 'Aktivitas iklan terkini', route: '/help-center', icon: lucide(BriefcaseBusiness) },
-      { label: 'Pesanan dan pembayaran', route: '/dashboard/inquiries', icon: lucide(CreditCard) },
-      { label: 'Riwayat tautan', route: '/security-center', icon: lucide(Link2) },
       { label: 'Mode gelap', route: '#dark-mode', icon: lucide(Palette) },
       { label: 'Bahasa', route: '#language', icon: lucide(Languages) },
     ],
   },
-  {
-    title: 'EKOSISTEM SUKI',
-    items: [
-      { label: 'SUKI Properti', route: '/properti', icon: suki(SukiIconProperti) },
-      { label: 'SUKI Jobs', route: '/jobs', icon: suki(SukiIconJobs), badge: 'NEW' },
-      { label: 'SUKI Games', route: '/games', icon: suki(SukiIconGames), badge: 'Baru' },
-      { label: 'SUKI Web Studio', route: '/web-studio', icon: suki(SukiIconWebStudio), badge: 'Baru' },
-      { label: 'SUKI Campaign Hub', route: '/campaigns', icon: lucide(Megaphone), badge: 'LIVE', interactive: 'campaign' },
-      { label: 'Direktori Bisnis', route: '/Business', icon: suki(SukiIconBisnis) },
-    ],
-  },
-  {
-    title: 'Ekosistem Digital SultraKita',
-    items: [{ label: 'SUKI Partner', route: '#partner', icon: lucide(Store), badge: 'Segera hadir' }],
-  },
 ];
+
+/** Section & item yang boleh tampil untuk status login saat ini. */
+export function visibleMenuSections(isSignedIn: boolean): MenuSectionConfig[] {
+  return menuSections
+    .filter((section) => isSignedIn || !section.requiresAuth)
+    .map((section) => ({ ...section, items: section.items.filter((item) => isSignedIn || !item.requiresAuth) }))
+    .filter((section) => section.items.length > 0);
+}
 
 export const propertyListings = [
   { id: 1, title: 'Nirwana Residence', location: 'Anduonohu, Kendari', price: 'Rp 850 Juta', mode: 'Dijual', status: 'Terverifikasi', statusTone: 'verified', photos: 6, beds: 3, baths: 2, area: 120, sikumbang: 'SK-2210', units: 4, image: 'https://images.unsplash.com/photo-1600585154340-be6161a56a0c?auto=format&fit=crop&w=1200&q=80' },

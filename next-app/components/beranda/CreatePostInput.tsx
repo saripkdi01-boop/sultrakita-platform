@@ -1,5 +1,6 @@
 'use client';
 
+import { AvatarImage } from '@/components/ui/AvatarImage';
 import { ImagePlus, Video } from 'lucide-react';
 import { getProfileNickname, useSessionProfile } from '@/hooks/useSessionProfile';
 import { usePreferences } from '@/lib/preferences';
@@ -24,7 +25,7 @@ export function CreatePostInput({ onCreate }: { onCreate?: (type?: 'post' | 'ree
   return (
     <section className="skc-trigger" aria-label={b.brCreatePost}>
       <span className="skc-trigger-avatar" aria-hidden="true">
-        {avatarUrl ? <img src={avatarUrl} alt="" /> : initials(displayName)}
+        <AvatarImage src={avatarUrl} fallback={initials(displayName)} />
       </span>
       <button
         type="button"

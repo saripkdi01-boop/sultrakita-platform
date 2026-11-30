@@ -339,6 +339,15 @@
   box-shadow: 0 10px 22px rgb(14 98 88 / 0.34);
 }
 .sknav-btn:active { transform: scale(0.98); }
+/* Aturan tautan global (html[data-theme] a) sempat menimpa warna teks tombol
+   "Daftar" menjadi teal di atas latar teal (tak terbaca). Kunci warnanya. */
+.sknav-guest .sknav-btn-primary,
+.sknav-guest .sknav-btn-primary:visited,
+.sknav-guest .sknav-btn-primary:hover,
+.sknav-guest .sknav-btn-primary:focus-visible { color: #ffffff; }
+.sknav-guest .sknav-btn-ghost,
+.sknav-guest .sknav-btn-ghost:visited,
+.sknav-guest .sknav-btn-ghost:hover { color: var(--theme-text, #1c1917); }
 
 /* ---------- Search expandable (tablet) ---------- */
 .sknav-search-expand {

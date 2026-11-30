@@ -36,8 +36,11 @@ export function useSessionProfile() {
   const [user, setUser] = useState<User | null>(null);
   const [profile, setProfile] = useState<SessionProfile | null>(null);
   const [notificationCount, setNotificationCount] = useState(0);
+  // `ready` = status login pertama sudah diketahui (cegah kedip kartu tamu untuk pengguna login).
+  const [ready, setReady] = useState(!supabase);
   const hydrate = useCallback(async (nextUser: User | null) => {
     setUser(nextUser);
+    setReady(true);
     if (!nextUser || !supabase) { setProfile(null); setNotificationCount(0); return; }
     try {
       // Skema production: notifications memakai user_id (bukan profile_id /
@@ -59,12 +62,12 @@ export function useSessionProfile() {
   useEffect(() => {
     if (!supabase) return;
     const client = supabase; let active = true;
-    const load = async () => { const { data } = await client.auth.getSession(); if (active) await hydrate(data.session?.user ?? null); };
+    const load = async () => { try { const { data } = await client.auth.getSession(); if (active) await hydrate(data.session?.user ?? null); } catch { if (active) setReady(true); } };
     void load();
     const { data: listener } = client.auth.onAuthStateChange((_event, session) => { void hydrate(session?.user ?? null); });
     const onProfileUpdated = () => { void refresh(); };
     window.addEventListener('sultra-profile-updated', onProfileUpdated);
     return () => { active = false; listener.subscription.unsubscribe(); window.removeEventListener('sultra-profile-updated', onProfileUpdated); };
   }, [hydrate, refresh]);
-  return { user, profile, nickname: getProfileNickname(user, profile), notificationCount, refresh };
+  return { user, profile, ready, nickname: getProfileNickname(user, profile), notificationCount, refresh };
 }

@@ -31,15 +31,12 @@
   box-shadow: var(--wc-shadow-lift) !important;
 }
 
-/* Kartu postingan: hover halus (tetap bezel-less ala Threads) */
-.beranda-v4-main > ul > li {
-  border-radius: var(--sk-r-lg);
-  transition: background var(--sk-d-base) var(--sk-ease);
-}
-.beranda-v4-main > ul > li:hover {
-  background: var(--wc-glass-bg);
-}
+/* Kartu postingan kini berbingkai sendiri (feed.module.css .postCard);
+   ruang napas di atas komposer agar tidak menempel ke header. */
+.beranda-v4-main { padding-top: 16px; }
+.beranda-v4-main > .skc-trigger,
+.beranda-v4-main > [class*="composer"] { margin-bottom: 16px; }
 
 @media (prefers-reduced-motion: reduce) {
-  .skc-trigger:hover, .beranda-v4-main > ul > li:hover { transform: none; }
+  .skc-trigger:hover { transform: none; }
 }
