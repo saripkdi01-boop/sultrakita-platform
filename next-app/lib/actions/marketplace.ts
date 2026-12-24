@@ -3,6 +3,7 @@
 import { z } from 'zod';
 import { requireServerUser } from '@/lib/supabase/server';
 import { getServerSupabase } from '@/lib/supabase/server';
+import { getInquiryWriter } from '@/lib/supabase/inquiry-writer'; // client service role, server-only
 
 const listingInputSchema = z.object({
   title: z.string().trim().min(3, 'Judul minimal 3 karakter.').max(140),
@@ -10,19 +11,39 @@ const listingInputSchema = z.object({
   price: z.number().int('Harga harus bilangan bulat.').min(0, 'Harga tidak boleh negatif.').max(999_999_999_999),
   district: z.string().trim().min(2, 'Distrik wajib diisi.').max(80),
   city: z.string().trim().max(80).optional(),
-  categoryId: z.string().guid('Kategori tidak valid.').nullable().optional(),
+  categoryId: z.string().uuid('Kategori tidak valid.').nullable().optional(),
   images: z.array(z.string().url().max(500)).max(10).optional(),
   videoUrl: z.string().url().max(500).nullable().optional(),
   condition: z.enum(['new', 'like_new', 'good', 'fair']).optional(),
   stockQuantity: z.number().int().min(1).max(10000).optional(),
   aiGenerated: z.boolean().optional(),
-  aiMetadata: z.record(z.string(), z.unknown()).optional(),
+  aiMetadata: z.record(z.unknown()).optional(),
 });
 type ListingInput = z.infer<typeof listingInputSchema>;
 function friendly(error: unknown) { return error instanceof Error ? error.message : 'Marketplace belum dapat diproses.'; }
 
 export async function searchListings(filters: { query?: string; district?: string; categoryId?: string; minPrice?: number; maxPrice?: number; limit?: number } = {}) {
-  try { const client = await getServerSupabase(); let query = client.from('listings').select('id,title,description,price,original_price,images,thumbnail_url,district,city,condition,stock_quantity,is_featured,is_promoted,seller_id,owner_id,category_id,created_at').in('status', ['published', 'active']).order('is_featured', { ascending: false }).order('created_at', { ascending: false }).limit(Math.min(filters.limit || 30, 50)); if (filters.query?.trim()) query = query.or(`title.ilike.%${filters.query.trim()}%,description.ilike.%${filters.query.trim()}%`); if (filters.district) query = query.eq('district', filters.district); if (filters.categoryId) query = query.eq('category_id', filters.categoryId); if (filters.minPrice !== undefined) query = query.gte('price', filters.minPrice); if (filters.maxPrice !== undefined) query = query.lte('price', filters.maxPrice); const { data, error } = await query; if (error) throw error; return { ok: true as const, data: data || [] }; } catch (error) { return { ok: false as const, error: friendly(error), data: [] }; }
+  try {
+    const client = await getServerSupabase();
+    let query = client.from('listings')
+      .select('id,title,description,price,original_price,images,thumbnail_url,district,city,condition,stock_quantity,is_featured,is_promoted,seller_id,owner_id,category_id,created_at')
+      .in('status', ['published', 'active'])
+      .order('is_featured', { ascending: false })
+      .order('created_at', { ascending: false })
+      .limit(Math.max(1, Math.min(filters.limit || 30, 50)));
+    // Nilai dikutip agar koma dan kurung tidak dibaca sebagai filter.
+    const term = filters.query?.replace(/["\%*]/g, ' ').trim().slice(0, 80);
+    if (term) query = query.or(`title.ilike."%${term}%",description.ilike."%${term}%"`);
+    if (filters.district) query = query.eq('district', filters.district);
+    if (filters.categoryId) query = query.eq('category_id', filters.categoryId);
+    if (filters.minPrice !== undefined) query = query.gte('price', filters.minPrice);
+    if (filters.maxPrice !== undefined) query = query.lte('price', filters.maxPrice);
+    const { data, error } = await query;
+    if (error) throw error;
+    return { ok: true as const, data: data || [] };
+  } catch (error) {
+    return { ok: false as const, error: friendly(error), data: [] };
+  }
 }
 
 export async function createMarketplaceListing(input: ListingInput) {
@@ -46,7 +67,7 @@ export async function toggleWishlist(listingId: string) {
   try {
     // Fase 2.4: validasi dulu; kembalikan kode LOGIN_REQUIRED agar client bisa
     // menampilkan login sheet (bukan sekadar pesan error generik).
-    const parsedId = z.string().guid('Listing tidak valid.').safeParse(listingId);
+    const parsedId = z.string().uuid('Listing tidak valid.').safeParse(listingId);
     if (!parsedId.success) return { ok: false as const, error: 'Listing tidak valid.' };
     const supabase = await getServerSupabase();
     const { data: { user } } = await supabase.auth.getUser();
@@ -74,7 +95,7 @@ export async function getWishlistIds() {
 //
 // R2 adalah backend tunggal untuk semua upload media listing (migrasi dari
 // Supabase Storage bucket `listing-photos` pada 2026-10-10).
-// Alur: server memvalidasi + membuat presigned POST, browser mengunggah
+// Alur: server memvalidasi + membuat presigned PUT, browser mengunggah
 // bytes-nya langsung ke R2 (tanpa melewatkan file lewat server).
 
 import { createR2PresignedUpload } from '@/lib/r2';
@@ -90,14 +111,13 @@ export type ListingMediaUploadOk = {
   key: string;
   publicUrl: string;
   contentType: string;
-  /** URL presigned POST untuk upload langsung dari browser */
+  /** URL presigned PUT untuk upload langsung dari browser */
   uploadUrl: string;
-  /** Field form yang wajib disertakan saat POST */
-  uploadFields: Record<string, string>;
+  uploadHeaders: Record<string, string>;
 };
 
 /**
- * Siapkan upload foto: validasi di server, kembalikan presigned POST R2 + URL publik.
+ * Siapkan upload foto: validasi di server, kembalikan presigned PUT R2 + URL publik.
  * Browser kemudian mengunggah file-nya sendiri langsung ke R2.
  */
 export async function createListingMediaUpload(input: { fileName: string; contentType: string; size: number }): Promise<ListingMediaUploadOk | { ok: false; error: string }> {
@@ -109,6 +129,7 @@ export async function createListingMediaUpload(input: { fileName: string; conten
       prefix: `marketplace/${user.id}`,
       fileName: parsed.data.fileName,
       contentType: parsed.data.contentType,
+      size: parsed.data.size,
       maxBytes: 20 * 1024 * 1024,
       allowedTypes: ['image/jpeg', 'image/png', 'image/webp', 'image/gif'],
       needsPublicUrl: true,
@@ -119,13 +140,13 @@ export async function createListingMediaUpload(input: { fileName: string; conten
       publicUrl: presigned.publicUrl!,
       contentType: parsed.data.contentType,
       uploadUrl: presigned.url,
-      uploadFields: presigned.fields,
+      uploadHeaders: presigned.headers,
     };
   } catch (error) { return { ok: false as const, error: friendly(error) }; }
 }
 
 const confirmMediaSchema = z.object({
-  listingId: z.string().guid('Listing tidak valid.'),
+  listingId: z.union([z.string().uuid(), z.string().regex(/^\d{1,18}$/)], { errorMap: () => ({ message: 'Listing tidak valid.' }) }),
   objectKey: z.string().trim().min(1).max(500).regex(/^marketplace\//, 'Object key tidak valid.'),
   contentType: z.string().regex(/^image\/(jpeg|png|webp|gif)$/),
   byteSize: z.number().int().min(1).max(20 * 1024 * 1024),
@@ -137,6 +158,9 @@ export async function confirmListingMedia(input: { listingId: string; objectKey:
     const { supabase, user } = await requireServerUser();
     const parsed = confirmMediaSchema.safeParse(input);
     if (!parsed.success) return { ok: false as const, error: parsed.error.issues[0]?.message || 'Data media tidak valid.' };
+    if (!parsed.data.objectKey.startsWith(`marketplace/${user.id}/`)) {
+      return { ok: false as const, error: 'Object key tidak valid.' };
+    }
     const { data: listing, error: listingError } = await supabase.from('listings').select('id,seller_id,owner_id').eq('id', parsed.data.listingId).maybeSingle();
     if (listingError) throw listingError;
     if (!listing) return { ok: false as const, error: 'Listing tidak ditemukan.' };
@@ -203,7 +227,7 @@ export async function listSavedSearches() {
 export async function deleteSavedSearch(id: string) {
   try {
     const { supabase, user } = await requireServerUser();
-    const parsed = z.string().guid('Pencarian tidak valid.').safeParse(id);
+    const parsed = z.string().uuid('Pencarian tidak valid.').safeParse(id);
     if (!parsed.success) return { ok: false as const, error: 'Pencarian tidak valid.' };
     const { error } = await supabase.from('saved_searches').delete().eq('id', parsed.data).eq('user_id', user.id);
     if (error) throw error;
@@ -214,7 +238,7 @@ export async function deleteSavedSearch(id: string) {
 export async function setSearchAlertEnabled(input: { id: string; enabled: boolean }) {
   try {
     const { supabase, user } = await requireServerUser();
-    const parsed = z.object({ id: z.string().guid(), enabled: z.boolean() }).safeParse(input);
+    const parsed = z.object({ id: z.string().uuid(), enabled: z.boolean() }).safeParse(input);
     if (!parsed.success) return { ok: false as const, error: 'Data tidak valid.' };
     const { error } = await supabase.from('saved_searches').update({ alert_enabled: parsed.data.enabled }).eq('id', parsed.data.id).eq('user_id', user.id);
     if (error) throw error;
@@ -222,6 +246,69 @@ export async function setSearchAlertEnabled(input: { id: string; enabled: boolea
   } catch (error) { return { ok: false as const, error: friendly(error) }; }
 }
 
-export async function createEscrowOrder(input: { listingId: string; sellerId: string; quantity: number; subtotal: number; shippingCost?: number; paymentMethod: 'transfer' | 'qris' | 'ewallet' | 'cod'; shippingAddress: Record<string, unknown> }) { try { const { supabase, user } = await requireServerUser(); if (user.id === input.sellerId) return { ok: false as const, error: 'Seller tidak dapat membeli listing sendiri.' }; const shipping = input.shippingCost || 0; const { data, error } = await supabase.from('orders').insert({ buyer_id: user.id, seller_id: input.sellerId, listing_id: input.listingId, quantity: Math.max(1, input.quantity), subtotal: input.subtotal, shipping_cost: shipping, total: input.subtotal + shipping, payment_method: input.paymentMethod, shipping_address: input.shippingAddress, payment_status: 'pending', escrow_status: 'held', status: 'pending' }).select('id,order_number,total,payment_status,escrow_status,status').single(); if (error) throw error; return { ok: true as const, data }; } catch (error) { return { ok: false as const, error: friendly(error) }; } }
+const orderSchema = z.object({
+  listingId: z.string().uuid(),
+  quantity: z.number().int().min(1).max(10000),
+  paymentMethod: z.enum(['transfer', 'qris', 'ewallet', 'cod']),
+  shippingAddress: z.record(z.unknown()),
+});
 
-export async function createReview(input: { orderId: string; revieweeId: string; listingId: string; rating: number; comment?: string }) { try { const { supabase, user } = await requireServerUser(); const { data, error } = await supabase.from('reviews').insert({ order_id: input.orderId, reviewer_id: user.id, reviewee_id: input.revieweeId, listing_id: input.listingId, rating: input.rating, comment: input.comment?.trim() || null }).select('id,rating,comment,created_at').single(); if (error) throw error; return { ok: true as const, data }; } catch (error) { return { ok: false as const, error: friendly(error) }; } }
+export async function createEscrowOrder(input: z.infer<typeof orderSchema>) {
+  try {
+    const { supabase, user } = await requireServerUser();
+    const parsed = orderSchema.safeParse(input);
+    if (!parsed.success) return { ok: false as const, error: 'Data pesanan tidak valid.' };
+    const { listingId, quantity, paymentMethod, shippingAddress } = parsed.data;
+    const { data: listing, error: listingError } = await supabase.from('listings')
+      .select('price,seller_id,owner_id,status,stock_quantity').eq('id', listingId).maybeSingle();
+    if (listingError) throw listingError;
+    if (!listing || !['published', 'active'].includes(listing.status)) return { ok: false as const, error: 'Listing tidak tersedia.' };
+    const sellerId = listing.seller_id || listing.owner_id;
+    if (!sellerId || sellerId === user.id) return { ok: false as const, error: 'Listing ini tidak dapat dibeli.' };
+    if (quantity > (listing.stock_quantity ?? 0)) return { ok: false as const, error: 'Stok tidak mencukupi.' };
+    const writer = getInquiryWriter();
+    if (!writer) return { ok: false as const, error: 'Pemesanan belum tersedia.' };
+    const subtotal = Number(listing.price) * quantity;
+    const { data, error } = await writer.from('orders').insert({
+      buyer_id: user.id, seller_id: sellerId, listing_id: listingId, quantity,
+      subtotal, shipping_cost: 0, total: subtotal,
+      payment_method: paymentMethod, shipping_address: shippingAddress,
+      payment_status: 'pending', escrow_status: 'held', status: 'pending',
+    }).select('id,order_number,total,payment_status,escrow_status,status').single();
+    if (error) throw error;
+    return { ok: true as const, data };
+  } catch (error) {
+    return { ok: false as const, error: friendly(error) };
+  }
+}
+
+
+const reviewSchema = z.object({
+  orderId: z.string().uuid(),
+  rating: z.number().int().min(1).max(5),
+  comment: z.string().trim().max(2000).optional(),
+});
+
+export async function createReview(input: z.infer<typeof reviewSchema>) {
+  try {
+    const { supabase, user } = await requireServerUser();
+    const parsed = reviewSchema.safeParse(input);
+    if (!parsed.success) return { ok: false as const, error: 'Data ulasan tidak valid.' };
+    const { orderId, rating, comment } = parsed.data;
+    const { data: order, error: orderError } = await supabase.from('orders')
+      .select('seller_id,listing_id,status').eq('id', orderId).eq('buyer_id', user.id).maybeSingle();
+    if (orderError) throw orderError;
+    if (!order || order.status !== 'delivered') return { ok: false as const, error: 'Ulasan hanya untuk pesanan Anda yang sudah diterima.' };
+    const writer = getInquiryWriter();
+    if (!writer) return { ok: false as const, error: 'Ulasan belum tersedia.' };
+    const { data, error } = await writer.from('reviews').insert({
+      order_id: orderId, reviewer_id: user.id, reviewee_id: order.seller_id,
+      listing_id: order.listing_id, rating, comment: comment || null,
+    }).select('id,rating,comment,created_at').single();
+    if (error) throw error;
+    return { ok: true as const, data };
+  } catch (error) {
+    return { ok: false as const, error: friendly(error) };
+  }
+}
+
