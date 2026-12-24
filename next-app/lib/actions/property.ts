@@ -191,3 +191,28 @@ async function notifySellerOfInquiry(propertyId: string, inquiryId: string, mess
     console.error('Resend inquiry notification unavailable', error);
   }
 }
+
+export async function getSimilarProperties(property: { id: string; category?: PropertyInput['category']; district?: string; price?: number; regency_name?: string }) {
+  try {
+    const result = await getProperties({ category: property.category });
+    if (!result.ok || !Array.isArray(result.data)) return [];
+    const price = Number(property.price) || 0;
+    return (result.data as any[])
+      .filter(item => String(item.id) !== String(property.id))
+      .map(item => {
+        let score = 0;
+        if (item.district && property.district && item.district === property.district) score += 2;
+        const itemPrice = Number(item.price) || 0;
+        if (price > 0 && itemPrice > 0 && Math.abs(itemPrice - price) / price <= 0.35) score += 2;
+        if (item.regency_name && property.regency_name && item.regency_name === property.regency_name) score += 1;
+        if (Array.isArray(item.images) && item.images.length > 0) score += 0.5;
+        return { item, score };
+      })
+      .filter(entry => entry.score > 0)
+      .sort((a, b) => b.score - a.score)
+      .slice(0, 4)
+      .map(entry => entry.item);
+  } catch {
+    return [];
+  }
+}
