@@ -192,7 +192,7 @@ async function notifySellerOfInquiry(propertyId: string, inquiryId: string, mess
   }
 }
 
-export async function getSimilarProperties(property: { id: string; category?: PropertyInput['category']; district?: string; price?: number; regency_name?: string }) {
+export async function getSimilarProperties(property: { id: string; category?: PropertyInput['category']; district?: string; price?: number; regency_name?: string; regencyName?: string }) {
   try {
     const result = await getProperties({ category: property.category });
     if (!result.ok || !Array.isArray(result.data)) return [];
@@ -204,7 +204,8 @@ export async function getSimilarProperties(property: { id: string; category?: Pr
         if (item.district && property.district && item.district === property.district) score += 2;
         const itemPrice = Number(item.price) || 0;
         if (price > 0 && itemPrice > 0 && Math.abs(itemPrice - price) / price <= 0.35) score += 2;
-        if (item.regency_name && property.regency_name && item.regency_name === property.regency_name) score += 1;
+        const regency = property.regency_name ?? property.regencyName;
+        if (item.regency_name && regency && item.regency_name === regency) score += 1;
         if (Array.isArray(item.images) && item.images.length > 0) score += 0.5;
         return { item, score };
       })
