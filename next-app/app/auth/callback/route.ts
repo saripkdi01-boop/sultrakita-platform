@@ -3,6 +3,11 @@ import { NextResponse } from 'next/server';
 import { createHash } from 'node:crypto';
 import { parseUtmCookieServer, UTM_COOKIE } from '@/lib/utm';
 import { parseReferralCookieServer, REF_COOKIE } from '@/lib/referral-attribution';
+import { safeRedirectPath } from '@/lib/security/safe-redirect';
+
+function decode(value: string) {
+  try { return decodeURIComponent(value); } catch { return value; }
+}
 
 function requestCookies(request: Request) {
   return request.headers.get('cookie')
@@ -13,14 +18,15 @@ function requestCookies(request: Request) {
       const separator = part.indexOf('=');
       return {
         name: separator >= 0 ? part.slice(0, separator) : part,
-        value: separator >= 0 ? decodeURIComponent(part.slice(separator + 1)) : '',
+        value: separator >= 0 ? decode(part.slice(separator + 1)) : '',
       };
     }) || [];
 }
+
 function safeRedirect(value: string | null) {
-  if (!value || !value.startsWith('/') || value.startsWith('//')) return '/dashboard';
-  const pathname = value.split('?')[0];
-  return pathname === '/login' || pathname === '/signup' || pathname === '/auth/callback' ? '/dashboard' : value;
+  const path = safeRedirectPath(value);
+  const pathname = new URL(path, 'http://local').pathname.replace(/\/+$/, '');
+  return ['/login', '/signup', '/auth/callback'].includes(pathname) ? '/dashboard' : path;
 }
 
 export async function GET(request: Request) {
@@ -49,57 +55,37 @@ export async function GET(request: Request) {
     },
   });
 
-  const { error } = await supabase.auth.exchangeCodeForSession(code);
-  if (error) {
+  const { data: session, error } = await supabase.auth.exchangeCodeForSession(code);
+  if (error || !session.user) {
     return NextResponse.redirect(new URL('/login?error=auth_callback', url.origin));
   }
+  const user = session.user;
+  response.headers.set('Cache-Control', 'private, no-store');
 
-  // Admin-aware redirect: akun admin/super_admin yang login OAuth (Google/
-  // Facebook) TANPA tujuan eksplisit langsung diarahkan ke /dashboard/admin.
-  // Best-effort: kegagalan baca role tidak menggagalkan login.
-  // Header Location pada respons redirect boleh dimutasi sebelum dikembalikan;
-  // cookie sesi yang ditulis saat exchange tetap utuh di objek response yang sama.
-  try {
-    if (safeNext === '/dashboard') {
-      const { data: { user } } = await supabase.auth.getUser();
-      if (user?.id) {
-        const { data: profile } = await supabase
-          .from('profiles')
-          .select('role')
-          .eq('id', user.id)
-          .maybeSingle();
-        const role = (profile as { role?: string } | null)?.role;
-        if (role === 'admin' || role === 'super_admin') {
-          response.headers.set('Location', new URL('/dashboard/admin', url.origin).toString());
-        }
-      }
-    }
-  } catch {
-    // Abaikan — login tetap sukses ke tujuan default.
-  }
-
-  // Atribusi UTM first-touch untuk signup OAuth: salin dari cookie sk_utm ke
-  // profiles, hanya bila utm_source masih kosong (jangan timpa atribusi awal).
-  // Best-effort: kegagalan tidak menggagalkan login.
+  // Satu query untuk role admin dan atribusi UTM. Best-effort.
   try {
     const utm = parseUtmCookieServer(request.headers.get('cookie'));
-    if (utm?.utm_source) {
-      const { data: { user } } = await supabase.auth.getUser();
-      if (user?.id) {
-        const { data: existing } = await supabase.from('profiles').select('utm_source').eq('id', user.id).maybeSingle();
-        if (existing && !existing.utm_source) {
+    if (safeNext === '/dashboard' || utm?.utm_source) {
+      const { data: profile } = await supabase
+        .from('profiles').select('role,utm_source').eq('id', user.id).maybeSingle();
+
+      if (safeNext === '/dashboard' && (profile?.role === 'admin' || profile?.role === 'super_admin')) {
+        response.headers.set('Location', new URL('/dashboard/admin', url.origin).toString());
+      }
+
+      if (utm?.utm_source && profile) {
+        if (!profile.utm_source) {
           await supabase.from('profiles').update({
             utm_source: utm.utm_source,
             utm_medium: utm.utm_medium,
             utm_campaign: utm.utm_campaign,
           }).eq('id', user.id).is('utm_source', null);
         }
-        // Atribusi tercatat (atau sudah ada) → hapus cookie agar tidak dipakai ulang.
         response.cookies.set(UTM_COOKIE, '', { path: '/', maxAge: 0, sameSite: 'lax' });
       }
     }
   } catch {
-    // Abaikan — login tetap sukses tanpa atribusi UTM.
+    // Login tetap sukses tanpa redirect admin atau atribusi.
   }
 
   // Klaim referral first-touch untuk signup OAuth: baca cookie sk_ref lalu
@@ -109,9 +95,7 @@ export async function GET(request: Request) {
   try {
     const refCode = parseReferralCookieServer(request.headers.get('cookie'));
     const adminKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
-    if (refCode && adminKey && supabaseUrl) {
-      const { data: { user } } = await supabase.auth.getUser();
-      if (user?.id) {
+    if (refCode && adminKey && supabaseUrl && Date.now() <= Date.parse('2026-12-31T23:59:59.999Z')) {
         const { createClient } = await import('@supabase/supabase-js');
         const admin = createClient(supabaseUrl, adminKey, { auth: { persistSession: false, autoRefreshToken: false } });
         const eventKey = createHash('sha256').update(`signup:${user.id}:${refCode}`).digest('hex');
@@ -123,11 +107,10 @@ export async function GET(request: Request) {
           p_metadata: {},
         });
         const message = claimError?.message || '';
-        const terminal = !claimError || /already referred|not found|self referral|invalid referral claim|referral claim race/i.test(message);
+        const terminal = !claimError || /already referred|not found|self referral|invalid referral claim|referral claim race|not eligible/i.test(message);
         if (terminal) {
           response.cookies.set(REF_COOKIE, '', { path: '/', maxAge: 0, sameSite: 'lax' });
         }
-      }
     }
   } catch {
     // Abaikan — login tetap sukses tanpa klaim referral.
