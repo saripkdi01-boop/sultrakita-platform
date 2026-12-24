@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
 import { Send } from 'lucide-react';
 import { usePreferences } from '@/lib/preferences';
 import { getGroupsLabels } from '@/lib/i18n/dict-groups';
@@ -17,8 +17,10 @@ export default function InquiryForm({
   const [nama, setNama] = useState('');
   const [kontak, setKontak] = useState('');
   const [pesan, setPesan] = useState('');
+  const [trap, setTrap] = useState('');
   const [status, setStatus] = useState<Status>('idle');
   const [statusMessage, setStatusMessage] = useState('');
+  const sendingRef = useRef(false);
   const { language } = usePreferences();
   const b = getGroupsLabels(language);
 
@@ -32,12 +34,13 @@ export default function InquiryForm({
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (status === 'loading') return;
-    if (!nama.trim() || !kontak.trim() || !pesan.trim()) {
+    if (sendingRef.current) return;
+    if (nama.trim().length < 2 || kontak.trim().length < 5 || pesan.trim().length < 10) {
       setStatus('error');
       setStatusMessage(b.bInqRequired);
       return;
     }
+    sendingRef.current = true;
     setStatus('loading');
     setStatusMessage('');
     try {
@@ -49,7 +52,7 @@ export default function InquiryForm({
           credentials: 'include',
           headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrfToken },
           // Kontrak API: { name, contact, message } (zod: name min 2, contact min 5, message min 10).
-          body: JSON.stringify({ name: nama.trim(), contact: kontak.trim(), message: pesan.trim() }),
+          body: JSON.stringify({ name: nama.trim(), contact: kontak.trim(), message: pesan.trim(), suki_hp: trap }),
         },
       );
       const payload = (await response.json().catch(() => null)) as
@@ -69,9 +72,11 @@ export default function InquiryForm({
       setPesan('');
     } catch (error) {
       setStatus('error');
-      setStatusMessage(
-        error instanceof Error ? error.message : b.bInqGenericError,
-      );
+      // Galat jaringan atau parsing tidak ditampilkan mentah.
+      const readable = error instanceof Error && !(error instanceof TypeError) && !(error instanceof SyntaxError);
+      setStatusMessage(readable ? error.message : b.bInqGenericError);
+    } finally {
+      sendingRef.current = false;
     }
   }
 
@@ -81,6 +86,16 @@ export default function InquiryForm({
       onSubmit={handleSubmit}
       aria-label={b.bInqFormAria.replace('{name}', businessName)}
     >
+      <input
+        type="text"
+        name="suki_hp"
+        value={trap}
+        onChange={(e) => setTrap(e.target.value)}
+        tabIndex={-1}
+        autoComplete="off"
+        aria-hidden="true"
+        style={{ position: 'absolute', left: -9999, width: 1, height: 1, opacity: 0 }}
+      />
       <label htmlFor="inquiry-nama">
         {b.bInqName}
         <input
@@ -92,6 +107,7 @@ export default function InquiryForm({
           placeholder={b.bInqNamePh}
           autoComplete="name"
           required
+          minLength={2}
           maxLength={120}
           disabled={status === 'loading'}
         />
@@ -107,6 +123,7 @@ export default function InquiryForm({
           placeholder={b.bInqContactPh}
           autoComplete="tel"
           required
+          minLength={5}
           maxLength={160}
           disabled={status === 'loading'}
         />

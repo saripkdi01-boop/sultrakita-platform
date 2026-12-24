@@ -12,7 +12,7 @@ import { createR2Client, getR2PublicUrl } from '@/lib/r2';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
-const MAX_BYTES = 5 * 1024 * 1024;
+const MAX_BYTES = 4 * 1024 * 1024;
 const ALLOWED_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/gif']);
 
 // Validasi file upload via zod: wajib File, tipe & ukuran dibatasi server-side.
@@ -20,7 +20,7 @@ const AvatarUploadSchema = z.object({
   file: z
     .instanceof(File, { message: 'Foto profil wajib dipilih.' })
     .refine((f) => ALLOWED_TYPES.has(f.type), { message: 'Pilih JPG, PNG, WebP, atau GIF.' })
-    .refine((f) => f.size <= MAX_BYTES, { message: 'Foto profil maksimal 5 MB.' }),
+    .refine((f) => f.size <= MAX_BYTES, { message: 'Foto profil maksimal 4 MB.' }),
 });
 
 type FocusBox = { x: number; y: number; width: number; height: number };
@@ -70,20 +70,21 @@ async function findFocus(buffer: Buffer) {
 }
 
 async function processAvatar(input: Buffer) {
-  const source = sharp(input, { animated: false });
-  const metadata = await source.metadata();
-  if (!metadata.width || !metadata.height) throw new Error('Ukuran gambar tidak dapat dibaca.');
-  const analysis = await source.jpeg({ quality: 82 }).toBuffer();
+  const { data: base, info } = await sharp(input, { animated: false })
+    .rotate()
+    .resize({ width: 1024, height: 1024, fit: 'inside', withoutEnlargement: true })
+    .jpeg({ quality: 90 })
+    .toBuffer({ resolveWithObject: true });
   let focus: FocusBox | null = null;
-  try { focus = await findFocus(analysis); } catch (error) { console.warn('[avatar-gemini-fallback]', error instanceof Error ? error.message : error); }
-  const sourceSize = Math.min(metadata.width, metadata.height);
-  const centerX = focus ? (focus.x + focus.width / 2) / 1000 * metadata.width : metadata.width / 2;
-  const centerY = focus ? (focus.y + focus.height / 2) / 1000 * metadata.height : metadata.height / 2;
-  const requested = focus ? Math.max(focus.width / 1000 * metadata.width, focus.height / 1000 * metadata.height) * 1.35 : sourceSize;
+  try { focus = await findFocus(base); } catch (error) { console.warn('[avatar-gemini-fallback]', error instanceof Error ? error.message : error); }
+  const sourceSize = Math.min(info.width, info.height);
+  const centerX = focus ? (focus.x + focus.width / 2) / 1000 * info.width : info.width / 2;
+  const centerY = focus ? (focus.y + focus.height / 2) / 1000 * info.height : info.height / 2;
+  const requested = focus ? Math.max(focus.width / 1000 * info.width, focus.height / 1000 * info.height) * 1.35 : sourceSize;
   const cropSize = Math.max(1, Math.min(sourceSize, Math.round(requested)));
-  const left = Math.max(0, Math.min(metadata.width - cropSize, Math.round(centerX - cropSize / 2)));
-  const top = Math.max(0, Math.min(metadata.height - cropSize, Math.round(centerY - cropSize / 2)));
-  const output = await sharp(input, { animated: false }).extract({ left, top, width: cropSize, height: cropSize }).resize(512, 512, { fit: 'cover' }).jpeg({ quality: 88, mozjpeg: true }).toBuffer();
+  const left = Math.max(0, Math.min(info.width - cropSize, Math.round(centerX - cropSize / 2)));
+  const top = Math.max(0, Math.min(info.height - cropSize, Math.round(centerY - cropSize / 2)));
+  const output = await sharp(base).extract({ left, top, width: cropSize, height: cropSize }).resize(512, 512, { fit: 'cover' }).jpeg({ quality: 88 }).toBuffer();
   return { output, focusSource: focus ? 'gemini' : 'center' };
 }
 

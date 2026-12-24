@@ -15,8 +15,9 @@ interface PopupSlotConfig {
 }
 
 const POPUP_PLACEMENT = 'beranda-popup';
-const POPUP_DELAY_MS = 5000; // beri waktu user membaca halaman dulu
-const POPUP_COOLDOWN_MS = 24 * 60 * 60 * 1000; // maks 1× per 24 jam per pengunjung
+const POPUP_DELAY_MS = 30000;
+const POPUP_MIN_SCROLL_PX = 200;
+const POPUP_COOLDOWN_MS = 24 * 60 * 60 * 1000;
 const STORAGE_KEY = 'skad-popup-beranda-popup';
 
 function readLastShown(): number {
@@ -33,20 +34,11 @@ function markShown(): void {
   try {
     window.localStorage.setItem(STORAGE_KEY, String(Date.now()));
   } catch {
-    /* mode privat: abaikan, popup cukup tidak dibuka ulang sesi ini */
+    /* mode privat: abaikan */
   }
 }
 
-/**
- * Merender kode HTML/JS mentah dari jaringan iklan (MGID, Adsterra, dsb)
- * dan MENJALANKAN <script> di dalamnya.
- *
- * innerHTML biasa tidak mengeksekusi script, jadi setiap <script> dibuat
- * ulang sebagai elemen baru agar browser menjalankannya.
- *
- * KEAMANAN: hanya tempel kode dari jaringan iklan yang dipercaya — kolom ini
- * hanya bisa diisi lewat /admin/ads (admin saja).
- */
+/** Menjalankan kode jaringan iklan; hanya diisi admin lewat /admin/ads. */
 function AdSnippet({ html }: { html: string }) {
   const hostRef = useRef<HTMLDivElement>(null);
 
@@ -54,9 +46,7 @@ function AdSnippet({ html }: { html: string }) {
     const host = hostRef.current;
     if (!host) return;
     host.innerHTML = html;
-    // Eksekusi ulang setiap script agar tag iklan jaringan berjalan.
-    const scripts = Array.from(host.querySelectorAll('script'));
-    for (const oldScript of scripts) {
+    for (const oldScript of Array.from(host.querySelectorAll('script'))) {
       const fresh = document.createElement('script');
       for (const attr of Array.from(oldScript.attributes)) {
         fresh.setAttribute(attr.name, attr.value);
@@ -73,47 +63,39 @@ function AdSnippet({ html }: { html: string }) {
 }
 
 interface PopupAdProps {
-  /** Hook QA: paksa render dengan config ini — lewati fetch API, delay, dan frequency cap. */
+  /** Hook QA: paksa render tanpa fetch, delay, scroll, dan batas frekuensi. */
   previewConfig?: PopupSlotConfig | null;
 }
 
-/**
- * Slot popup interstitial khusus /beranda (placement `beranda-popup`).
- *
- * - Provider-agnostik: AdSense / house ads (gambar sponsor) / kode HTML-JS
- *   jaringan iklan apapun — dikonfigurasi di /admin/ads, default NONAKTIF.
- * - Tampil maks 1× per 24 jam per pengunjung, setelah delay 5 detik.
- * - Dismissible: tombol ✕, tombol ESC, atau klik backdrop.
- * - Tidak ada layout shift (overlay fixed), hormat prefers-reduced-motion.
- *
- * CATATAN KEBIJAKAN: jangan aktifkan provider AdSense di placement ini untuk
- * unit AdSense biasa — popup kustom melanggar kebijakan AdSense. Untuk iklan
- * layar-penuh yang patuh, gunakan Vignette ads di Auto ads AdSense.
- */
+/** Popup /beranda: 30 detik DAN sudah scroll, maks 1x per 24 jam. */
 export function PopupAd({ previewConfig }: PopupAdProps) {
   const [open, setOpen] = useState(false);
   const [config, setConfig] = useState<PopupSlotConfig | null>(previewConfig ?? null);
   const closeRef = useRef<HTMLButtonElement>(null);
   const openedOnceRef = useRef(false);
 
-  const close = useCallback(() => {
-    setOpen(false);
-  }, []);
+  const close = useCallback(() => setOpen(false), []);
 
-  // Mode preview QA: langsung buka tanpa delay/cap/fetch.
   useEffect(() => {
     if (previewConfig === undefined) return;
     setConfig(previewConfig);
     setOpen(!!previewConfig && previewConfig.provider !== 'off');
   }, [previewConfig]);
 
-  // Mode produksi: delay → cek cap → fetch config → buka bila aktif.
   useEffect(() => {
     if (previewConfig !== undefined) return;
     if (Date.now() - readLastShown() < POPUP_COOLDOWN_MS) return;
 
     let active = true;
-    const timer = window.setTimeout(() => {
+    let waited = false;
+    let scrolled = window.scrollY > POPUP_MIN_SCROLL_PX;
+    let requested = false;
+
+    const tryShow = () => {
+      if (!waited || !scrolled || requested) return;
+      // Jangan menimpa dialog lain (mis. composer); coba lagi di scroll berikutnya.
+      if (document.querySelector('[aria-modal="true"]')) return;
+      requested = true;
       void fetch(`/api/ads/slot?placement=${encodeURIComponent(POPUP_PLACEMENT)}`, { credentials: 'same-origin' })
         .then((res) => (res.ok ? res.json() : { provider: 'off' }))
         .then((data): PopupSlotConfig => {
@@ -126,7 +108,7 @@ export function PopupAd({ previewConfig }: PopupAdProps) {
         })
         .catch((): PopupSlotConfig => ({ provider: 'off' }))
         .then((result) => {
-          if (!active || openedOnceRef.current) return;
+          if (!active || openedOnceRef.current || document.querySelector('[aria-modal="true"]')) return;
           const hasAdSense = result.provider === 'adsense' && !!ADSENSE_CLIENT_ID && !!result.adsenseSlot;
           const hasHouse = result.provider === 'house' && !!result.houseAd;
           if (!hasAdSense && !hasHouse) return;
@@ -135,15 +117,28 @@ export function PopupAd({ previewConfig }: PopupAdProps) {
           setConfig(result);
           setOpen(true);
         });
+    };
+
+    // capture: menangkap scroll di window maupun kontainer dalam.
+    const onScroll = (event: Event) => {
+      const top = event.target instanceof Element ? event.target.scrollTop : window.scrollY;
+      if (top > POPUP_MIN_SCROLL_PX) scrolled = true;
+      tryShow();
+    };
+    const options = { capture: true, passive: true } as const;
+    document.addEventListener('scroll', onScroll, options);
+    const timer = window.setTimeout(() => {
+      waited = true;
+      tryShow();
     }, POPUP_DELAY_MS);
 
     return () => {
       active = false;
       window.clearTimeout(timer);
+      document.removeEventListener('scroll', onScroll, options);
     };
   }, [previewConfig]);
 
-  // ESC untuk menutup + kunci scroll body saat terbuka.
   useEffect(() => {
     if (!open) return;
     const onKey = (event: KeyboardEvent) => {

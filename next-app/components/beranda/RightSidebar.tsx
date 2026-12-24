@@ -10,9 +10,7 @@ import styles from './feed.module.css';
 
 type RailEvent = { id: string; title: string; date: string; month: string; place: string };
 
-// Rail kanan /beranda — HANYA data nyata. Sebelumnya file ini me-render
-// properti fiktif + nomor WhatsApp palsu (P0-F2); sekarang: kegiatan komunitas
-// mendatang dari tabel group_events, atau tidak me-render apa pun bila kosong.
+// Rail kanan /beranda: hanya data nyata dari group_events, atau tidak tampil.
 export function RightSidebar() {
   const { language } = usePreferences();
   const b = getBerandaLabels(language);
@@ -52,7 +50,7 @@ export function RightSidebar() {
   if (!events || events.length === 0) return null;
 
   return (
-    <aside className={styles.railWidget} aria-labelledby="rail-events-title">
+    <section className={styles.railWidget} aria-labelledby="rail-events-title">
       <div className={styles.railHead}>
         <span className={styles.railIcon}><CalendarDays size={15} aria-hidden="true" /></span>
         <h2 id="rail-events-title">{b.brEvents}</h2>
@@ -66,6 +64,6 @@ export function RightSidebar() {
         ))}
       </ul>
       <a href="/groups" className={styles.railLink}>{b.brExploreGroups} <ArrowRight size={14} aria-hidden="true" /></a>
-    </aside>
+    </section>
   );
 }

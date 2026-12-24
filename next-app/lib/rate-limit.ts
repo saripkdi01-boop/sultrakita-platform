@@ -8,12 +8,13 @@ import { Redis } from '@upstash/redis';
 // - Bila belum: fallback memori per-instance + peringatan sekali (lihat lib/env.ts).
 //   Proteksi dasar tetap jalan; sinkronisasi lintas instance butuh Upstash.
 
-export type RateLimitPreset = 'api' | 'auth' | 'upload';
+export type RateLimitPreset = 'api' | 'auth' | 'upload' | 'inquiry';
 
 const PRESETS: Record<RateLimitPreset, { limit: number; windowMs: number; label: string }> = {
   api: { limit: 60, windowMs: 60_000, label: '60x/menit' }, // API umum per user/IP
   auth: { limit: 5, windowMs: 15 * 60_000, label: '5x/15 menit' }, // endpoint auth per IP
   upload: { limit: 10, windowMs: 60 * 60_000, label: '10x/jam' }, // upload/AI per user
+  inquiry: { limit: 5, windowMs: 60_000, label: '5x/menit' },
 };
 
 function windowToUpstash(windowMs: number): `${number} ${'s' | 'm' | 'h'}` {
@@ -40,6 +41,7 @@ function getUpstashLimiters(): Record<RateLimitPreset, Ratelimit> | null {
       api: new Ratelimit({ redis, limiter: Ratelimit.slidingWindow(PRESETS.api.limit, windowToUpstash(PRESETS.api.windowMs)), prefix: 'suki:rl:api' }),
       auth: new Ratelimit({ redis, limiter: Ratelimit.slidingWindow(PRESETS.auth.limit, windowToUpstash(PRESETS.auth.windowMs)), prefix: 'suki:rl:auth' }),
       upload: new Ratelimit({ redis, limiter: Ratelimit.slidingWindow(PRESETS.upload.limit, windowToUpstash(PRESETS.upload.windowMs)), prefix: 'suki:rl:upload' }),
+      inquiry: new Ratelimit({ redis, limiter: Ratelimit.slidingWindow(PRESETS.inquiry.limit, windowToUpstash(PRESETS.inquiry.windowMs)), prefix: 'suki:rl:inquiry' }),
     };
     upstashAvailable = true;
   } catch {

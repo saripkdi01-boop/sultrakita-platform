@@ -13,6 +13,7 @@ const PUBLIC_ROUTES = [
   '/login',
   '/signup',
   '/auth/callback',
+  '/reset-password',
   '/legal/',
   '/beranda',
   '/marketplace',
@@ -24,6 +25,8 @@ const PUBLIC_ROUTES = [
   '/help-center',
   '/support',
   '/security-center',
+  '/web-studio',
+  '/Business',
 ];
 
 function isPublicRoute(pathname: string) {
@@ -53,19 +56,23 @@ async function isMaintenanceMode(): Promise<boolean> {
   if (maintenanceCache && now - maintenanceCache.at < MAINTENANCE_CACHE_TTL_MS) {
     return maintenanceCache.value;
   }
+  // Bila gagal, pakai nilai terakhir (awalnya false) dan tetap di-cache.
+  let on = maintenanceCache?.value ?? false;
   try {
     const res = await fetch(`${url}/rest/v1/site_settings?key=eq.maintenance_mode&select=value`, {
       headers: { apikey: key, Authorization: `Bearer ${key}` },
       cache: 'no-store',
+      signal: AbortSignal.timeout(2000),
     });
-    if (!res.ok) return false; // fail-open
-    const rows = (await res.json()) as Array<{ value?: unknown }>;
-    const on = rows.length > 0 && rows[0]?.value === true;
-    maintenanceCache = { value: on, at: now };
-    return on;
+    if (res.ok) {
+      const rows = (await res.json()) as Array<{ value?: unknown }>;
+      on = rows[0]?.value === true;
+    }
   } catch {
-    return false; // fail-open: jangan crash bila tabel/flag belum tersedia
+    /* fail-open */
   }
+  maintenanceCache = { value: on, at: now };
+  return on;
 }
 
 function maintenancePageResponse(): NextResponse {
@@ -206,7 +213,7 @@ export async function middleware(request: NextRequest) {
 // limiting ringan + maintenance mode, tanpa redirect auth).
 export const config = {
   matcher: [
-    '/((?!api|_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico)$).*)',
+    '/((?!api|_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico|txt|xml|json|webmanifest|js)$).*)',
     '/api/:path*',
   ],
 };

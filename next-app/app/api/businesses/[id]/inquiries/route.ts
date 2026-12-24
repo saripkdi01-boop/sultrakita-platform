@@ -4,6 +4,7 @@ import { getServerSupabase, requireServerUser } from '@/lib/supabase/server';
 import { checkRateLimit, clientIp } from '@/lib/rate-limit';
 import { badRequest, forbidden, internalError, notFound, serviceUnavailable, unauthorized } from '@/lib/api-error';
 import { verifyCsrfToken } from '@/lib/security/csrf';
+import { getInquiryWriter } from '@/lib/supabase/inquiry-writer';
 
 // ---------------------------------------------------------------------
 // Helper bersama
@@ -24,10 +25,11 @@ type ServerSupabase = Awaited<ReturnType<typeof getServerSupabase>>;
 
 /** True bila user adalah owner bisnis atau admin/super_admin. */
 async function isOwnerOrAdmin(supabase: ServerSupabase, businessId: string, userId: string): Promise<boolean> {
-  const { data: business } = await supabase.from('businesses').select('owner_id').eq('id', businessId).maybeSingle();
-  const ownerId = (business as { owner_id?: unknown } | null)?.owner_id;
-  if (ownerId === userId) return true;
-  const { data: profile } = await supabase.from('profiles').select('role').eq('id', userId).maybeSingle();
+  const { data: business, error: businessError } = await supabase.from('businesses').select('owner_id').eq('id', businessId).maybeSingle();
+  if (businessError) throw businessError;
+  if ((business as { owner_id?: unknown } | null)?.owner_id === userId) return true;
+  const { data: profile, error: profileError } = await supabase.from('profiles').select('role').eq('id', userId).maybeSingle();
+  if (profileError) throw profileError;
   const role = (profile as { role?: unknown } | null)?.role;
   return role === 'admin' || role === 'super_admin';
 }
@@ -50,10 +52,7 @@ type RouteContext = { params: Promise<{ id: string }> };
  * bisnis non-approved diperlakukan seolah tidak ada (404, tanpa bocoran).
  */
 export async function POST(request: NextRequest, context: RouteContext) {
-  // TODO: spesifikasi ideal 5x/menit per IP; repo saat ini hanya menyediakan
-  // preset 'api' (60x/menit). Key per-IP dipakai agar kuota tidak dibagi antar
-  // pengunjung; ganti ke limiter khusus 5/menit bila preset baru tersedia.
-  const limited = await checkRateLimit(request, 'api', `inquiry:${clientIp(request)}`);
+  const limited = await checkRateLimit(request, 'inquiry', clientIp(request));
   if (limited) return limited;
   // Form publik memakai CSRF double-submit seperti form auth lainnya.
   if (!verifyCsrfToken(request)) return forbidden(request, 'Token keamanan tidak valid. Muat ulang halaman.');
@@ -61,11 +60,20 @@ export async function POST(request: NextRequest, context: RouteContext) {
   const { id } = await context.params;
   if (!UUID_RE.test(id)) return notFound(request, 'Bisnis tidak ditemukan.');
 
+  if (Number(request.headers.get('content-length') || 0) > 20_000) {
+    return badRequest(request, 'Data terlalu besar.');
+  }
+
   let body: unknown;
   try {
     body = await request.json();
   } catch {
     return badRequest(request, 'Format data tidak valid.');
+  }
+  // Honeypot: bot pengisi form dibalas sukses tanpa disimpan.
+  const trap = (body as { suki_hp?: unknown } | null)?.suki_hp;
+  if (typeof trap === 'string' && trap.trim()) {
+    return NextResponse.json({ ok: true }, { status: 201, headers: { 'Cache-Control': 'no-store' } });
   }
   const parsed = inquirySchema.safeParse(body);
   if (!parsed.success) return badRequest(request, parsed.error.issues[0]?.message || 'Data pertanyaan tidak valid.');
@@ -84,7 +92,9 @@ export async function POST(request: NextRequest, context: RouteContext) {
     }
     if (!business) return notFound(request, 'Bisnis tidak ditemukan.');
 
-    const { error: insertError } = await supabase.from('business_inquiries').insert({
+    const writer = getInquiryWriter();
+    if (!writer) return serviceUnavailable(request, 'Pengiriman pertanyaan belum tersedia.');
+    const { error: insertError } = await writer.from('business_inquiries').insert({
       business_id: id,
       name: parsed.data.name,
       contact: parsed.data.contact,

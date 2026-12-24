@@ -4,8 +4,8 @@
  * Dipakai oleh: marketplace listing, properti, avatar, dokumen, beranda.
  * Mendukung R2_ENDPOINT langsung atau diturunkan dari R2_ACCOUNT_ID.
  */
-import { S3Client } from '@aws-sdk/client-s3';
-import { createPresignedPost } from '@aws-sdk/s3-presigned-post';
+import { PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
+import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import { randomUUID } from 'crypto';
 
 export interface R2Config {
@@ -46,6 +46,7 @@ export function createR2Client(): { client: S3Client; config: R2Config } {
       accessKeyId: config.accessKeyId,
       secretAccessKey: config.secretAccessKey,
     },
+    requestChecksumCalculation: 'WHEN_REQUIRED',
   });
   return { client, config };
 }
@@ -63,62 +64,52 @@ export function sanitizeFileName(fileName: string): string {
 }
 
 export interface PresignedUploadOptions {
-  /** Prefix folder, mis. 'marketplace', 'properties/{uid}/image', 'avatars' */
   prefix: string;
   fileName: string;
   contentType: string;
+  /** Ukuran file sebenarnya, ikut ditandatangani. */
+  size: number;
   maxBytes: number;
-  /** Tipe konten yang diizinkan, mis. ['image/jpeg', 'image/png'] */
   allowedTypes: string[];
-  /** Butuh public URL? (false untuk dokumen private) */
   needsPublicUrl?: boolean;
 }
 
 export interface PresignedUploadResult {
   url: string;
-  fields: Record<string, string>;
+  headers: Record<string, string>;
   key: string;
   publicUrl: string | null;
 }
 
-/**
- * Generate presigned POST untuk upload langsung dari browser ke R2.
- * Satu fungsi untuk semua jenis upload di ekosistem SukiApps.
- */
-export async function createR2PresignedUpload(
-  opts: PresignedUploadOptions,
-): Promise<PresignedUploadResult> {
-  const { client, config } = createR2Client();
+const isDocumentKey = (key: string) => key.includes('/document/');
 
+/** Dokumen wajib di bucket privat; gagal bila belum dikonfigurasi. */
+export function bucketForKey(key: string): string {
+  const config = getR2Config();
+  const bucket = isDocumentKey(key) ? process.env.R2_DOCUMENT_BUCKET : config?.bucket;
+  if (!config || !bucket || (isDocumentKey(key) && bucket === config.bucket)) {
+    throw new Error('Storage media belum dikonfigurasi.');
+  }
+  return bucket;
+}
+
+export async function createR2PresignedUpload(opts: PresignedUploadOptions): Promise<PresignedUploadResult> {
+  const { client } = createR2Client();
   if (opts.allowedTypes.length > 0 && !opts.allowedTypes.includes(opts.contentType)) {
     throw new Error('Tipe file tidak diizinkan.');
   }
-  if (!Number.isFinite(opts.maxBytes) || opts.maxBytes < 1) {
-    throw new Error('Batas ukuran file tidak valid.');
+  if (!Number.isInteger(opts.size) || opts.size < 1 || !Number.isFinite(opts.maxBytes) || opts.size > opts.maxBytes) {
+    throw new Error('Ukuran file tidak valid.');
   }
 
-  const safeName = sanitizeFileName(opts.fileName);
   const datePrefix = new Date().toISOString().slice(0, 10);
-  const key = `${opts.prefix}/${datePrefix}/${randomUUID()}-${safeName}`;
-
-  const presigned = await createPresignedPost(
+  const key = `${opts.prefix}/${datePrefix}/${randomUUID()}-${sanitizeFileName(opts.fileName)}`;
+  const url = await getSignedUrl(
     client,
-    {
-      Bucket: config.bucket,
-      Key: key,
-      Conditions: [
-        ['content-length-range', 1, opts.maxBytes],
-        ['eq', '$Content-Type', opts.contentType],
-      ],
-      Fields: { 'Content-Type': opts.contentType },
-      Expires: 600,
-    },
+    new PutObjectCommand({ Bucket: bucketForKey(key), Key: key, ContentType: opts.contentType, ContentLength: opts.size }),
+    { expiresIn: 600, signableHeaders: new Set(['content-type', 'content-length']) },
   );
 
-  const needsPublic = opts.needsPublicUrl !== false;
-  return {
-    ...presigned,
-    key,
-    publicUrl: needsPublic ? getR2PublicUrl(key) : null,
-  };
+  const isPublic = opts.needsPublicUrl !== false && !isDocumentKey(key);
+  return { url, headers: { 'Content-Type': opts.contentType }, key, publicUrl: isPublic ? getR2PublicUrl(key) : null };
 }
