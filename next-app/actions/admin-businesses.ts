@@ -10,7 +10,7 @@ import { z } from 'zod';
 import { requireAdminUser } from '@/lib/supabase/server';
 import { AUDIT_ACTIONS, logAuditEvent } from '@/lib/security/audit';
 
-const uuidSchema = z.string().guid('ID bisnis tidak valid.');
+const uuidSchema = z.string().uuid('ID bisnis tidak valid.');
 const statusFilterSchema = z.enum(['review', 'pending', 'draft', 'approved', 'rejected', 'all']);
 const decisionSchema = z.enum(['approved', 'rejected']);
 const noteSchema = z
