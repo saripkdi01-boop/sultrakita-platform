@@ -217,3 +217,40 @@ export async function getSimilarProperties(property: { id: string; category?: Pr
     return { ok: false as const, data: [] as any[] };
   }
 }
+
+export async function getPropertySearchSuggestions(query: string) {
+  try {
+    const term = String(query ?? '').replace(/[%_,()]/g, ' ').trim().slice(0, 80);
+    if (term.length < 2) return { ok: true as const, data: [] as { type: 'district' | 'title'; label: string; sub?: string }[] };
+    const { data, error } = await getPublicSupabase().from('properties')
+      .select('title,district,city')
+      .in('status', PUBLIC_STATUSES)
+      .or(`title.ilike.%${term}%,district.ilike.%${term}%,city.ilike.%${term}%`)
+      .order('is_featured', { ascending: false })
+      .order('created_at', { ascending: false })
+      .limit(30);
+    if (error) throw error;
+    const rows = (data || []) as { title?: string | null; district?: string | null; city?: string | null }[];
+    const lower = term.toLowerCase();
+    const suggestions: { type: 'district' | 'title'; label: string; sub?: string }[] = [];
+    const seen = new Set<string>();
+    for (const row of rows) {
+      const district = row.district?.trim();
+      if (district && district.toLowerCase().includes(lower) && !seen.has(`district:${district.toLowerCase()}`)) {
+        seen.add(`district:${district.toLowerCase()}`);
+        suggestions.push({ type: 'district', label: district, sub: row.city?.trim() || undefined });
+      }
+    }
+    for (const row of rows) {
+      const title = row.title?.trim();
+      if (title && title.toLowerCase().includes(lower) && !seen.has(`title:${title.toLowerCase()}`)) {
+        seen.add(`title:${title.toLowerCase()}`);
+        const sub = [row.district?.trim(), row.city?.trim()].filter(Boolean).join(', ');
+        suggestions.push({ type: 'title', label: title, sub: sub || undefined });
+      }
+    }
+    return { ok: true as const, data: suggestions.slice(0, 8) };
+  } catch {
+    return { ok: false as const, data: [] as { type: 'district' | 'title'; label: string; sub?: string }[] };
+  }
+}
