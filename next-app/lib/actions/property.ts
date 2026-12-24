@@ -33,13 +33,12 @@ type PropertyInput = z.infer<typeof propertySchema>;
 const errorMessage = (error: unknown) => error instanceof Error ? error.message : 'Properti belum dapat diproses.';
 const slugify = (value: string) => `${value.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')}-${crypto.randomUUID().slice(0, 8)}`;
 
-export async function getProperties(filters: { category?: PropertyInput['category']; regency?: string; district?: string; subdistrict?: string; minPrice?: number; maxPrice?: number; certificateTypes?: string[]; canKpr?: boolean; isLelang?: boolean; takeover?: boolean; featured?: boolean } = {}) {
+export async function getProperties(filters: { category?: PropertyInput['category']; regency?: string; district?: string; subdistrict?: string; minPrice?: number; maxPrice?: number; certificateTypes?: string[]; canKpr?: boolean; isLelang?: boolean; takeover?: boolean; featured?: boolean; page?: number; pageSize?: number; search?: string } = {}) {
   try {
     let query = getPublicSupabase().from('properties').select(PUBLIC_COLUMNS)
       .in('status', PUBLIC_STATUSES)
       .order('is_featured', { ascending: false })
-      .order('created_at', { ascending: false })
-      .limit(60);
+      .order('created_at', { ascending: false });
     if (filters.category) query = query.eq('category', filters.category);
     if (filters.regency) query = query.eq('regency_name', filters.regency);
     if (filters.district) query = query.ilike('district', `%${filters.district}%`);
@@ -51,6 +50,10 @@ export async function getProperties(filters: { category?: PropertyInput['categor
     if (filters.minPrice !== undefined) query = query.gte('price', filters.minPrice);
     if (filters.maxPrice !== undefined) query = query.lte('price', filters.maxPrice);
     if (filters.featured) query = query.eq('is_featured', true);
+    if (filters.search) { const term = filters.search.replace(/[%_,()]/g, ' ').trim().slice(0, 80); if (term) query = query.or(`title.ilike.%${term}%,description.ilike.%${term}%`); }
+    const pageSize = Math.min(Math.max(filters.pageSize ?? 60, 1), 100);
+    const page = Math.max(filters.page ?? 1, 1);
+    query = query.range((page - 1) * pageSize, page * pageSize - 1);
     const { data, error } = await query;
     if (error) throw error;
     return { ok: true as const, data: data || [] };
