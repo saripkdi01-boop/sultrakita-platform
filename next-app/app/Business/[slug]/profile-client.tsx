@@ -16,6 +16,7 @@ import InquiryForm from './inquiry-form';
 import { toWaDigits, waLink } from '@/lib/whatsapp';
 import { usePreferences } from '@/lib/preferences';
 import { getGroupsLabels } from '@/lib/i18n/dict-groups';
+import { businessUrl, safeJsonLd, safeWebsiteUrl } from '../_components/seo';
 
 const DAY_KEYS = ['senin', 'selasa', 'rabu', 'kamis', 'jumat', 'sabtu', 'minggu'] as const;
 const DAY_I18N: Record<string, string> = {
@@ -39,21 +40,15 @@ function parseHours(hours: unknown): Record<string, HoursValue> | null {
   return hours as Record<string, HoursValue>;
 }
 
-function normalizeWebsite(url: string | null | undefined): string | null {
-  const raw = (url || '').trim();
-  if (!raw) return null;
-  if (/^https?:\/\//i.test(raw)) return raw;
-  return `https://${raw}`;
-}
-
 export default function BusinessProfileClient({ business }: { business: PublicBusiness }) {
   const { language } = usePreferences();
   const b = getGroupsLabels(language);
 
   const initial = (business.name || '?').trim().charAt(0).toUpperCase();
-  const hours = parseHours(business.hours);
+  const parsedHours = parseHours(business.hours);
+  const hours = parsedHours && DAY_KEYS.some((key) => key in parsedHours) ? parsedHours : null;
   const location = [business.city, business.province].filter(Boolean).join(', ');
-  const website = normalizeWebsite(business.website);
+  const website = safeWebsiteUrl(business.website);
   const waDigits = toWaDigits(business.whatsapp);
   // Pesan terisi otomatis supaya inquiry dari SUKI langsung jelas konteksnya.
   const waHref = waDigits ? waLink(waDigits, b.bProfWaMessage.replace('{name}', business.name)) : null;
@@ -84,7 +79,7 @@ export default function BusinessProfileClient({ business }: { business: PublicBu
     '@type': 'LocalBusiness',
     name: business.name,
     description: business.description || undefined,
-    url: `https://sukiapps.web.id/Business/${business.slug}`,
+    url: businessUrl(`/${encodeURIComponent(business.slug)}`),
     image: business.logo_url || business.cover_url || undefined,
     telephone: business.phone || undefined,
     email: business.email || undefined,
@@ -103,7 +98,7 @@ export default function BusinessProfileClient({ business }: { business: PublicBu
 
   return (
     <div className="suki-business-scope">
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: safeJsonLd(jsonLd) }} />
 
       <header className="suki-business-subnav">
         <div className="suki-business-subnav-inner">
@@ -224,26 +219,24 @@ export default function BusinessProfileClient({ business }: { business: PublicBu
           >
             <h2 id="kontak-heading">{b.bProfContact}</h2>
             <div className="suki-business-contact-grid">
-              {business.phone && (
-                <a href={`tel:${business.phone.replace(/[\s()-]/g, '')}`} className="suki-business-contact-btn is-primary">
-                  <Phone size={17} aria-hidden="true" />
-                  <span>
-                    {b.bProfCall}
-                    <small>{business.phone}</small>
-                  </span>
-                </a>
-              )}
               {waHref && (
-                <a
-                  href={waHref}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="suki-business-contact-btn"
-                >
+                <a href={waHref} target="_blank" rel="noopener noreferrer" className="suki-business-contact-btn is-primary">
                   <MessageCircle size={17} aria-hidden="true" />
                   <span>
                     {b.bProfWa}
                     <small>{b.bProfWaChat}</small>
+                  </span>
+                </a>
+              )}
+              {business.phone && (
+                <a
+                  href={`tel:${business.phone.replace(/[\s()-]/g, '')}`}
+                  className={`suki-business-contact-btn${waHref ? '' : ' is-primary'}`}
+                >
+                  <Phone size={17} aria-hidden="true" />
+                  <span>
+                    {b.bProfCall}
+                    <small>{business.phone}</small>
                   </span>
                 </a>
               )}
@@ -260,7 +253,7 @@ export default function BusinessProfileClient({ business }: { business: PublicBu
                 <a
                   href={website}
                   target="_blank"
-                  rel="noopener noreferrer"
+                  rel="noopener noreferrer nofollow"
                   className="suki-business-contact-btn"
                 >
                   <Globe size={17} aria-hidden="true" />

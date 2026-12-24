@@ -59,7 +59,7 @@ function requestMetadata(request: NextRequest) {
   return { ip_hash: forwarded ? fingerprint(forwarded) : null, ua_hash: userAgent ? fingerprint(userAgent) : null };
 }
 function referralError(error: unknown) {
-  const message = error instanceof Error ? error.message : '';
+  const message = error instanceof Error ? error.message : String((error as { message?: unknown } | null)?.message || '');
   if (message.includes('pending redemption already exists')) return bad('Masih ada pengajuan yang sedang diverifikasi.', 409);
   if (message.includes('insufficient referral balance')) return bad('Saldo poin belum mencukupi.', 409);
   if (message.includes('referral account not found')) return bad('Akun referral belum siap.', 409);
@@ -73,6 +73,7 @@ function referralError(error: unknown) {
   if (message.includes('referral code not found')) return bad('Kode referral tidak ditemukan.', 404);
   if (message.includes('account already referred')) return bad('Akun ini sudah memiliki referral.', 409);
   if (message.includes('referral risk review required')) return bad('Referral menunggu pemeriksaan keamanan.', 409);
+  if (message.includes('referral account not eligible')) return bad('Referral hanya untuk akun baru.', 422);
   return bad('Campaign belum dapat diproses.', 503);
 }
 
@@ -191,12 +192,7 @@ async function postHandler(request: NextRequest) {
       if (error) throw error;
       return json(data?.[0] || { claimed: true, duplicate: false, risk_flagged: false });
     }
-    if (action === 'qualified') {
-      const referredId = String(body.referred_user_id || user.id); if (referredId !== user.id) return bad('Identitas referral tidak sesuai sesi.', 403);
-      const { data, error } = await db.rpc('qualify_referral', { p_referred_user_id: referredId, p_points: campaign.pointsPerQualifiedInvite });
-      if (error) throw error;
-      return json(data?.[0] || { qualified: true, points_awarded: 0, duplicate: true });
-    }
+    if (action === 'qualified') return bad('Kualifikasi diproses oleh sistem.', 403);
     if (action === 'redeem') {
       const points = Number(body.points); const method = String(body.payout_method || '').trim().slice(0, 30); const account = String(body.payout_account || '').trim();
       if (!Number.isSafeInteger(points) || points < campaign.minimumRedemption || points % campaign.pointsPerRupiah !== 0 || !method || account.length < 4) return bad('Minimal penukaran 1.000 poin dan data pencairan wajib lengkap.');

@@ -143,10 +143,11 @@ export async function fetchPublicBusinesses(
     query = query.ilike('city', `%${escapeLike(city)}%`);
   }
 
-  const q = filters.q?.trim();
+  const q = filters.q?.trim().slice(0, 80);
   if (q) {
-    const pattern = `%${escapeLike(q)}%`;
-    query = query.or(`name.ilike.${pattern},description.ilike.${pattern},city.ilike.${pattern}`);
+    // Nilai dikutip agar koma dan kurung tidak dibaca sebagai sintaks filter.
+    const quoted = `"${`%${escapeLike(q)}%`.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`;
+    query = query.or(`name.ilike.${quoted},description.ilike.${quoted},city.ilike.${quoted}`);
   }
 
   query = query.order('is_featured', { ascending: false }).order('created_at', { ascending: false });

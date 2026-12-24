@@ -6,6 +6,7 @@
 
 import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
+import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { getServerSupabase } from '@/lib/supabase/server';
 import { requireRole, requireSuperAdmin, type StaffRole } from './guards';
 import { logAuditEvent } from '@/lib/security/audit';
@@ -13,11 +14,23 @@ import { logAuditEvent } from '@/lib/security/audit';
 type ActionResult = { ok: true } | { ok: false; error: string };
 
 const reasonSchema = z.string().trim().min(3, 'Alasan wajib diisi (min. 3 karakter).').max(1000);
-const uuidSchema = z.string().guid('ID tidak valid.');
+const uuidSchema = z.string().uuid('ID tidak valid.');
 
 function fail(error: unknown): ActionResult {
-  if (error instanceof z.ZodError) return { ok: false, error: error.issues[0]?.message ?? 'Input tidak valid.' };
+  if (error instanceof z.ZodError) return { ok: false, error: error.errors[0]?.message ?? 'Input tidak valid.' };
   return { ok: false, error: error instanceof Error ? error.message : 'Terjadi kesalahan.' };
+}
+
+// Perubahan kolom terlindungi profiles (role, is_verified, is_suspended,
+// admin_notes) WAJIB service-role: trigger guard_profile_role di live
+// menolak perubahan kolom itu dari sesi anon/authenticated.
+// Pola sama dengan app/admin/team/actions.ts. Tanpa env, error jelas —
+// jangan fallback ke sesi pengguna.
+function getServiceClient(): SupabaseClient {
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!url || !key) throw new Error('SUPABASE_SERVICE_ROLE_KEY belum dikonfigurasi.');
+  return createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
 }
 
 // ---------------------------------------------------------------- users ----
@@ -28,9 +41,9 @@ export async function suspendUser(userId: string, reason: string): Promise<Actio
     reasonSchema.parse(reason);
     const actor = await requireRole('admin', 'super_admin');
     if (actor.userId === userId) return { ok: false, error: 'Tidak dapat menangguhkan akun sendiri.' };
-    const supabase = await getServerSupabase();
-    const { error } = await supabase.from('profiles').update({ is_suspended: true }).eq('id', userId);
+    const { error } = await getServiceClient().from('profiles').update({ is_suspended: true }).eq('id', userId);
     if (error) throw error;
+    const supabase = await getServerSupabase();
     await logAuditEvent(supabase, {
       actorId: actor.userId,
       action: 'admin.user.suspend',
@@ -51,9 +64,9 @@ export async function restoreUser(userId: string, reason: string): Promise<Actio
     uuidSchema.parse(userId);
     reasonSchema.parse(reason);
     const actor = await requireRole('admin', 'super_admin');
-    const supabase = await getServerSupabase();
-    const { error } = await supabase.from('profiles').update({ is_suspended: false }).eq('id', userId);
+    const { error } = await getServiceClient().from('profiles').update({ is_suspended: false }).eq('id', userId);
     if (error) throw error;
+    const supabase = await getServerSupabase();
     await logAuditEvent(supabase, {
       actorId: actor.userId,
       action: 'admin.user.restore',
@@ -80,10 +93,11 @@ export async function changeUserRole(userId: string, role: string, reason: strin
     if (!allowed.includes(role)) return { ok: false, error: 'Peran tidak dikenal.' };
     const actor = await requireSuperAdmin(); // HANYA super_admin
     if (actor.userId === userId) return { ok: false, error: 'Tidak dapat mengubah peran sendiri.' };
-    const supabase = await getServerSupabase();
-    const { data: before } = await supabase.from('profiles').select('role').eq('id', userId).maybeSingle();
-    const { error } = await supabase.from('profiles').update({ role }).eq('id', userId);
+    const svc = getServiceClient();
+    const { data: before } = await svc.from('profiles').select('role').eq('id', userId).maybeSingle();
+    const { error } = await svc.from('profiles').update({ role }).eq('id', userId);
     if (error) throw error;
+    const supabase = await getServerSupabase();
     await logAuditEvent(supabase, {
       actorId: actor.userId,
       action: 'admin.user.change_role',
@@ -104,9 +118,9 @@ export async function saveAdminNotes(userId: string, notes: string): Promise<Act
     uuidSchema.parse(userId);
     const clean = z.string().trim().max(2000).parse(notes ?? '');
     const actor = await requireRole('admin', 'super_admin');
-    const supabase = await getServerSupabase();
-    const { error } = await supabase.from('profiles').update({ admin_notes: clean || null }).eq('id', userId);
+    const { error } = await getServiceClient().from('profiles').update({ admin_notes: clean || null }).eq('id', userId);
     if (error) throw error;
+    const supabase = await getServerSupabase();
     await logAuditEvent(supabase, {
       actorId: actor.userId,
       action: 'admin.user.update_notes',

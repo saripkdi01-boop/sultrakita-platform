@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { ArrowUp, Check, Globe2, ImagePlus, Loader2, MapPin, Smile, Tag, Users, X } from 'lucide-react';
 import { createPost, searchProfiles } from '@/lib/actions/posts';
 import { createR2Upload } from '@/actions/upload';
+import { putToR2 } from '@/lib/upload-client';
 import { trapFocus } from '@/components/ui/a11y';
 import { getProfileNickname, useSessionProfile } from '@/hooks/useSessionProfile';
 import { usePreferences } from '@/lib/preferences';
@@ -17,6 +18,7 @@ type UploadedMedia = { url: string; name: string; type: string; preview: string 
 type TagProfile = { id: string; display_name: string | null; username: string | null; avatar_url: string | null; district: string | null };
 type Props = { open: boolean; initialType?: PostType; onClose: () => void; onCreated?: (message: string) => void };
 type Panel = 'lokasi' | 'mood' | 'tag' | null;
+type Draft = { content: string; location: string; privacy: Privacy; mood: Mood | '' };
 
 const MAX_CONTENT = 2000;
 const MAX_LOCATION = 120;
@@ -24,6 +26,7 @@ const MAX_MEDIA = 4;
 const MAX_TAGS = 10;
 const MAX_IMAGE_BYTES = 20 * 1024 * 1024;
 const MAX_VIDEO_BYTES = 50 * 1024 * 1024;
+const TAG_SEARCH_DELAY_MS = 400;
 const draftKey = 'suki-create-post-draft';
 const moods: Mood[] = ['Merayakan', 'Merasa bersyukur', 'Senang', 'Sedih', 'Bersemangat', 'Mencari rekomendasi'];
 const moodLabelKey: Record<Mood, string> = {
@@ -40,6 +43,27 @@ function initials(name: string) {
 }
 
 const formatId = (value: number) => new Intl.NumberFormat('id-ID').format(value);
+
+function persistDraft(draft: Draft): boolean {
+  try {
+    if (draft.content.trim() || draft.location.trim() || draft.mood) {
+      window.localStorage.setItem(draftKey, JSON.stringify({ ...draft, savedAt: new Date().toISOString() }));
+    } else {
+      window.localStorage.removeItem(draftKey);
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function removeDraft() {
+  try {
+    window.localStorage.removeItem(draftKey);
+  } catch {
+    /* penyimpanan draft bersifat opsional */
+  }
+}
 
 export function CreatePostModal({ open, initialType = 'post', onClose, onCreated }: Props) {
   const { user, profile } = useSessionProfile();
@@ -69,15 +93,24 @@ export function CreatePostModal({ open, initialType = 'post', onClose, onCreated
   const sheetRef = useRef<HTMLElement>(null);
   const triggerRef = useRef<HTMLElement | null>(null);
   const busyRef = useRef(false);
+  const submittingRef = useRef(false);
   const tagTimer = useRef<number | null>(null);
+  const tagSeqRef = useRef(0);
   const swipeStartY = useRef<number | null>(null);
+  const onCloseRef = useRef(onClose);
+  const draftRef = useRef<Draft>({ content: '', location: '', privacy: 'public', mood: '' });
+  // true hanya setelah pengguna mengubah isi; mencegah draft lama tertimpa nilai kosong.
+  const dirtyRef = useRef(false);
   busyRef.current = isSaving || isUploading;
+  draftRef.current = { content: textContent, location, privacy, mood };
 
   const displayName = getProfileNickname(user, profile);
   const avatarUrl = profile?.avatar_url;
   const trimmedContent = textContent.trim();
   const canPublish = (trimmedContent.length >= 2 || media.length > 0) && !isSaving && !isUploading;
   const remaining = MAX_CONTENT - textContent.length;
+
+  useEffect(() => { onCloseRef.current = onClose; }, [onClose]);
 
   // Mount/unmount dengan animasi masuk-keluar (sheet mobile, dialog desktop).
   useEffect(() => {
@@ -109,12 +142,17 @@ export function CreatePostModal({ open, initialType = 'post', onClose, onCreated
     return () => document.removeEventListener('keydown', onKeyDown);
   }, [open]);
 
-  // Reset + pulihkan draft + kunci scroll + Esc saat dibuka.
+  // Tipe konten terpisah dari reset, jadi tidak pernah menghapus media/tag/draft.
+  useEffect(() => {
+    if (open) setPostType(initialType);
+  }, [open, initialType]);
+
+  // Reset sesi HANYA saat dibuka.
   useEffect(() => {
     if (!open) return;
     const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
-    setPostType(initialType);
+    dirtyRef.current = false;
     setNotice('');
     setSubmitError('');
     setPanel(null);
@@ -122,52 +160,50 @@ export function CreatePostModal({ open, initialType = 'post', onClose, onCreated
     setIdempotencyKey(window.crypto.randomUUID());
     setTagQuery('');
     setTagSuggestions([]);
+    setTagLoading(false);
     setTaggedProfiles([]);
-    setMood('');
-    setMedia([]);
+    setMedia((current) => {
+      current.forEach((item) => URL.revokeObjectURL(item.preview));
+      return [];
+    });
+    let draft: Partial<Draft> | null = null;
     try {
-      const draft = JSON.parse(window.localStorage.getItem(draftKey) || 'null');
-      if (draft && typeof draft === 'object' && typeof draft.content === 'string' && draft.content.trim()) {
-        setTextContent(draft.content.slice(0, MAX_CONTENT));
-        setLocation(typeof draft.location === 'string' ? draft.location : '');
-        setPrivacy(draft.privacy === 'followers' ? 'followers' : 'public');
-        setMood(moods.includes(draft.mood) ? draft.mood : '');
-        setDraftRestored(true);
-      } else {
-        setTextContent('');
-        setLocation('');
-        setPrivacy('public');
-      }
+      draft = JSON.parse(window.localStorage.getItem(draftKey) || 'null');
     } catch {
       /* draft bersifat opsional */
     }
+    const content = typeof draft?.content === 'string' ? draft.content.slice(0, MAX_CONTENT) : '';
+    const savedLocation = typeof draft?.location === 'string' ? draft.location.slice(0, MAX_LOCATION) : '';
+    const savedMood = draft?.mood && moods.includes(draft.mood) ? draft.mood : '';
+    setTextContent(content);
+    setLocation(savedLocation);
+    setMood(savedMood);
+    setPrivacy(draft?.privacy === 'followers' ? 'followers' : 'public');
+    setDraftRestored(Boolean(content.trim() || savedLocation.trim() || savedMood));
+    const flush = () => {
+      if (dirtyRef.current) persistDraft(draftRef.current);
+    };
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && !busyRef.current) onClose();
+      if (event.key === 'Escape' && !busyRef.current) onCloseRef.current();
     };
     document.addEventListener('keydown', onKeyDown);
+    window.addEventListener('pagehide', flush);
     return () => {
+      // Simpan ketikan terakhir yang belum melewati jeda 800 ms.
+      flush();
       document.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('pagehide', flush);
       document.body.style.overflow = previousOverflow;
       if (tagTimer.current) window.clearTimeout(tagTimer.current);
+      tagSeqRef.current += 1;
     };
-  }, [initialType, onClose, open]);
+  }, [open]);
 
-  // Draft otomatis tersimpan (debounce) — perilaku restore saat dibuka dipertahankan.
+  // Draft otomatis (debounce).
   useEffect(() => {
     if (!open) return;
     const timer = window.setTimeout(() => {
-      try {
-        if (textContent.trim() || location.trim() || mood) {
-          window.localStorage.setItem(
-            draftKey,
-            JSON.stringify({ content: textContent, location, privacy, mood, savedAt: new Date().toISOString() }),
-          );
-        } else {
-          window.localStorage.removeItem(draftKey);
-        }
-      } catch {
-        /* penyimpanan draft bersifat opsional */
-      }
+      if (dirtyRef.current) persistDraft({ content: textContent, location, privacy, mood });
     }, 800);
     return () => window.clearTimeout(timer);
   }, [open, textContent, location, privacy, mood]);
@@ -200,7 +236,7 @@ export function CreatePostModal({ open, initialType = 'post', onClose, onCreated
     setSubmitError('');
     setNotice(b.brUploading);
     try {
-      const uploaded: UploadedMedia[] = [];
+      let count = 0;
       for (const file of selected) {
         const isVideo = file.type.startsWith('video/');
         if (!file.type.startsWith('image/') && !isVideo) throw new Error(b.brPickMedia);
@@ -208,18 +244,15 @@ export function CreatePostModal({ open, initialType = 'post', onClose, onCreated
         if (file.size > maxBytes) {
           throw new Error(fmtLabel(b.brFileTooLarge, { name: file.name, max: isVideo ? '50 MB' : '20 MB' }));
         }
-        // Upload memakai signed URL R2 (presigned POST) — alur yang sudah ada.
         const result = await createR2Upload({ fileName: file.name, contentType: file.type, size: file.size });
-        const form = new FormData();
-        Object.entries(result.fields).forEach(([key, value]) => form.append(key, String(value)));
-        form.append('file', file);
-        const response = await fetch(result.url, { method: 'POST', body: form });
-        if (!response.ok) throw new Error(fmtLabel(b.brUploadFailed, { name: file.name, status: response.status }));
+        try { await putToR2(result, file); } catch { throw new Error(fmtLabel(b.brUploadFailed, { name: file.name, status: 'PUT' })); }
         if (!result.publicUrl) throw new Error(fmtLabel(b.brUploadFailed, { name: file.name, status: 'no-url' }));
-        uploaded.push({ url: result.publicUrl, name: file.name, type: file.type, preview: URL.createObjectURL(file) });
+        // Simpan satu per satu: yang sudah terunggah tidak hilang bila berikutnya gagal.
+        const item = { url: result.publicUrl, name: file.name, type: file.type, preview: URL.createObjectURL(file) };
+        setMedia((current) => [...current, item]);
+        count += 1;
       }
-      setMedia((current) => [...current, ...uploaded]);
-      setNotice(fmtLabel(b.brMediaReady, { count: uploaded.length }));
+      setNotice(fmtLabel(b.brMediaReady, { count }));
     } catch (error) {
       setSubmitError(error instanceof Error ? error.message : b.brMediaFail);
     } finally {
@@ -228,31 +261,18 @@ export function CreatePostModal({ open, initialType = 'post', onClose, onCreated
   }
 
   function removeMedia(index: number) {
-    setMedia((current) => {
-      const target = current[index];
-      if (target) URL.revokeObjectURL(target.preview);
-      return current.filter((_, itemIndex) => itemIndex !== index);
-    });
+    const target = media[index];
+    if (target) URL.revokeObjectURL(target.preview);
+    setMedia((current) => current.filter((_, itemIndex) => itemIndex !== index));
   }
 
   function saveDraft() {
-    try {
-      window.localStorage.setItem(
-        draftKey,
-        JSON.stringify({ content: textContent, location, privacy, mood, savedAt: new Date().toISOString() }),
-      );
-      setNotice(b.brDraftSaved);
-    } catch {
-      setNotice(b.brDraftSaveFail);
-    }
+    setNotice(persistDraft(draftRef.current) ? b.brDraftSaved : b.brDraftSaveFail);
   }
 
   function discardDraft() {
-    try {
-      window.localStorage.removeItem(draftKey);
-    } catch {
-      /* opsional */
-    }
+    removeDraft();
+    dirtyRef.current = false;
     setTextContent('');
     setLocation('');
     setMood('');
@@ -263,18 +283,27 @@ export function CreatePostModal({ open, initialType = 'post', onClose, onCreated
   function updateTagQuery(value: string) {
     setTagQuery(value);
     setTagSuggestions([]);
+    setTagLoading(false);
     if (tagTimer.current) window.clearTimeout(tagTimer.current);
+    const seq = ++tagSeqRef.current;
     if (value.trim().length < 2) return;
     tagTimer.current = window.setTimeout(async () => {
       setTagLoading(true);
-      const result = await searchProfiles(value);
-      setTagLoading(false);
-      if (result.ok) {
-        setTagSuggestions(
-          result.data.filter((item) => item.id !== user?.id && !taggedProfiles.some((tag) => tag.id === item.id)),
-        );
+      try {
+        const result = await searchProfiles(value);
+        // Jawaban lama diabaikan.
+        if (seq !== tagSeqRef.current) return;
+        if (result.ok) {
+          setTagSuggestions(
+            result.data.filter((item) => item.id !== user?.id && !taggedProfiles.some((tag) => tag.id === item.id)),
+          );
+        }
+      } catch {
+        /* saran bersifat opsional */
+      } finally {
+        if (seq === tagSeqRef.current) setTagLoading(false);
       }
-    }, 280);
+    }, TAG_SEARCH_DELAY_MS);
   }
 
   function addTag(profileToAdd: TagProfile) {
@@ -288,7 +317,7 @@ export function CreatePostModal({ open, initialType = 'post', onClose, onCreated
   }
 
   async function submit() {
-    if (busyRef.current) return;
+    if (submittingRef.current || busyRef.current) return;
     if (!user) {
       setSubmitError(b.brLoginToPost);
       return;
@@ -305,29 +334,35 @@ export function CreatePostModal({ open, initialType = 'post', onClose, onCreated
       setSubmitError(b.brReelNeedsVideo);
       return;
     }
+    submittingRef.current = true;
     setIsSaving(true);
     setSubmitError('');
     setNotice(b.brPublishingPost);
-    const result = await createPost({
-      content: textContent,
-      type: postType,
-      privacy,
-      location,
-      mood: mood || null,
-      taggedUserIds: taggedProfiles.map((item) => item.id),
-      mediaUrls: media.map((item) => item.url),
-      idempotencyKey,
-    });
-    setIsSaving(false);
+    let result: Awaited<ReturnType<typeof createPost>>;
+    try {
+      result = await createPost({
+        content: textContent,
+        type: postType,
+        privacy,
+        location,
+        mood: mood || null,
+        taggedUserIds: taggedProfiles.map((item) => item.id),
+        mediaUrls: media.map((item) => item.url),
+        idempotencyKey,
+      });
+    } catch (error) {
+      setSubmitError(error instanceof Error ? error.message : b.brRetry);
+      return;
+    } finally {
+      submittingRef.current = false;
+      setIsSaving(false);
+    }
     if (!result.ok) {
       setSubmitError(result.error);
       return;
     }
-    try {
-      window.localStorage.removeItem(draftKey);
-    } catch {
-      /* pembersihan draft bersifat opsional */
-    }
+    dirtyRef.current = false;
+    removeDraft();
     media.forEach((item) => URL.revokeObjectURL(item.preview));
     setTextContent('');
     setLocation('');
@@ -335,7 +370,7 @@ export function CreatePostModal({ open, initialType = 'post', onClose, onCreated
     setMedia([]);
     setTaggedProfiles([]);
     onCreated?.(result.duplicate ? b.brPostDup : b.brPostOk);
-    onClose();
+    onCloseRef.current();
   }
 
   // Swipe-to-dismiss (sheet mobile): tarik ke bawah dari area header.
@@ -361,7 +396,7 @@ export function CreatePostModal({ open, initialType = 'post', onClose, onCreated
       sheetRef.current.style.transform = '';
       sheetRef.current.style.opacity = '';
     }
-    if (deltaY > 96 && !busyRef.current) onClose();
+    if (deltaY > 96 && !busyRef.current) onCloseRef.current();
   }
 
   if (!mounted) return null;
@@ -373,7 +408,7 @@ export function CreatePostModal({ open, initialType = 'post', onClose, onCreated
       className={`skc-overlay${shown ? ' is-shown' : ''}`}
       role="presentation"
       onMouseDown={(event) => {
-        if (event.target === event.currentTarget && !busyRef.current) onClose();
+        if (event.target === event.currentTarget && !busyRef.current) onCloseRef.current();
       }}
     >
       <section
@@ -422,7 +457,7 @@ export function CreatePostModal({ open, initialType = 'post', onClose, onCreated
           </div>
           <button
             type="button"
-            onClick={onClose}
+            onClick={() => onCloseRef.current()}
             disabled={isSaving || isUploading}
             className="skc-icon-btn"
             aria-label={b.brCloseComposer}
@@ -443,7 +478,7 @@ export function CreatePostModal({ open, initialType = 'post', onClose, onCreated
                 <span className="sr-only">{b.brPostPrivacy}</span>
                 <select
                   value={privacy}
-                  onChange={(event) => setPrivacy(event.target.value as Privacy)}
+                  onChange={(event) => { dirtyRef.current = true; setPrivacy(event.target.value as Privacy); }}
                   aria-label={b.brPostPrivacy}
                 >
                   <option value="public">{b.brPrivacyPublic}</option>
@@ -457,7 +492,7 @@ export function CreatePostModal({ open, initialType = 'post', onClose, onCreated
             ref={textareaRef}
             autoFocus
             value={textContent}
-            onChange={(event) => setTextContent(event.target.value.slice(0, MAX_CONTENT))}
+            onChange={(event) => { dirtyRef.current = true; setTextContent(event.target.value.slice(0, MAX_CONTENT)); }}
             placeholder={
               postType === 'reel'
                 ? b.brReelPh
@@ -558,7 +593,7 @@ export function CreatePostModal({ open, initialType = 'post', onClose, onCreated
               <input
                 id="post-location"
                 value={location}
-                onChange={(event) => setLocation(event.target.value.slice(0, MAX_LOCATION))}
+                onChange={(event) => { dirtyRef.current = true; setLocation(event.target.value.slice(0, MAX_LOCATION)); }}
                 placeholder={b.brLocationPh}
                 maxLength={MAX_LOCATION}
                 className="skc-input"
@@ -579,7 +614,7 @@ export function CreatePostModal({ open, initialType = 'post', onClose, onCreated
                     type="button"
                     className="skc-mood-chip"
                     aria-pressed={mood === item}
-                    onClick={() => setMood(mood === item ? '' : item)}
+                    onClick={() => { dirtyRef.current = true; setMood(mood === item ? '' : item); }}
                   >
                     {mood === item && <Check size={12} aria-hidden="true" />}
                     {b[moodLabelKey[item]]}

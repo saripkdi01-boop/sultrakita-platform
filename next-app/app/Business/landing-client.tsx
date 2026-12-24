@@ -145,7 +145,7 @@ export default function BusinessLandingClient({
             <Link href="/Business/direktori" className="suki-business-text-link">{b.bLandCtaExplore} <MoveUpRight size={15} /></Link>
           </div>
           <div className="suki-business-trust-line"><BadgeCheck size={16} /> {b.bLandTrust}</div>
-          {stats && (
+          {stats && stats.total > 0 && (
             <p className="suki-business-stats">
               <strong>{Number(stats.total ?? 0).toLocaleString('id-ID')}</strong>
               &nbsp;{b.bLandStatsBiz} ·&nbsp;

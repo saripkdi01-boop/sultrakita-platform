@@ -117,13 +117,20 @@ export async function GET(request: NextRequest, context: RouteContext) {
   if (!UUID_RE.test(id)) return notFound(request, 'Bisnis tidak ditemukan.');
   try {
     const supabase = await getServerSupabase();
-    const { data: row, error } = await supabase.from('businesses').select('*').eq('id', id).maybeSingle();
+    // Kolom publik eksplisit + status (keduanya diizinkan grant anon);
+    // select('*') akan gagal untuk anon setelah grant kolom diberlakukan
+    // karena owner_id tidak termasuk kolom publik.
+    const { data: row, error } = await supabase
+      .from('businesses')
+      .select([...PUBLIC_BUSINESS_COLUMNS, 'status'].join(','))
+      .eq('id', id)
+      .maybeSingle();
     if (error) {
       if (isSetupIncomplete(error)) return serviceUnavailable(request, 'Direktori bisnis sedang disiapkan.');
       return internalError(request, 'Data bisnis belum dapat dimuat.', error);
     }
     if (!row) return notFound(request, 'Bisnis tidak ditemukan.');
-    const business = row as Record<string, unknown>;
+    const business = row as unknown as Record<string, unknown>;
     if (business.status === 'approved') {
       return NextResponse.json(
         { ok: true, data: toPublicBusiness(business) },
@@ -132,11 +139,24 @@ export async function GET(request: NextRequest, context: RouteContext) {
     }
     // Status non-approved: hanya owner atau admin. Tanpa login → perlakukan sebagai publik.
     const { data: { user } } = await supabase.auth.getUser();
-    let canSee = false;
-    if (user) canSee = (await resolveAccess(supabase, business, user.id)) !== null;
+    if (!user) return notFound(request, 'Bisnis tidak ditemukan.');
+    // Baris penuh (termasuk owner_id) hanya diambil untuk pengguna login;
+    // RLS + resolveAccess memastikan hanya owner/admin yang lolos.
+    const { data: fullRow, error: fullError } = await supabase
+      .from('businesses')
+      .select('*')
+      .eq('id', id)
+      .maybeSingle();
+    if (fullError) {
+      if (isSetupIncomplete(fullError)) return serviceUnavailable(request, 'Direktori bisnis sedang disiapkan.');
+      return internalError(request, 'Data bisnis belum dapat dimuat.', fullError);
+    }
+    if (!fullRow) return notFound(request, 'Bisnis tidak ditemukan.');
+    const fullBusiness = fullRow as Record<string, unknown>;
+    const canSee = (await resolveAccess(supabase, fullBusiness, user.id)) !== null;
     if (!canSee) return notFound(request, 'Bisnis tidak ditemukan.');
     return NextResponse.json(
-      { ok: true, data: business },
+      { ok: true, data: fullBusiness },
       { headers: { 'Cache-Control': 'private, no-store', Vary: 'Cookie' } },
     );
   } catch (error) {

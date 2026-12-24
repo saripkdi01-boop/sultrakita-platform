@@ -35,6 +35,7 @@ import { AppLayout } from '@/components/layout/AppLayout';
 import { supabase } from '@/lib/supabase/client';
 import { csrfFetch } from '@/lib/security/csrf-client';
 import { createListingMediaUpload } from '@/lib/actions/marketplace';
+import { putToR2 } from '@/lib/upload-client';
 import { EcosystemMarketplace } from '@/components/illustrations';
 import {
   CREATE_ALLOWED_PHOTO_TYPES,
@@ -71,7 +72,7 @@ type UploadOk = {
   publicUrl: string;
   contentType: string;
   uploadUrl: string;
-  uploadFields: Record<string, string>;
+  uploadHeaders: Record<string, string>;
 };
 
 function newId(): string {
@@ -257,13 +258,9 @@ export default function CreateListingForm() {
         size: file.size,
       })) as UploadOk | { ok: false; error: string };
       if (!prep.ok) throw new Error(prep.error || 'Layanan unggah belum tersedia.');
-      // 2. Browser mengunggah langsung ke R2 via presigned POST.
-      const formData = new FormData();
-      for (const [k, v] of Object.entries(prep.uploadFields)) formData.append(k, v);
-      formData.append('Content-Type', prep.contentType || file.type);
-      formData.append('file', file);
-      const upRes = await fetch(prep.uploadUrl, { method: 'POST', body: formData });
-      if (!upRes.ok) throw new Error('Unggah foto gagal. Periksa koneksi lalu coba lagi.');
+      // 2. Browser mengunggah langsung ke R2 via presigned PUT.
+      try { await putToR2({ url: prep.uploadUrl, headers: prep.uploadHeaders }, file); }
+      catch { throw new Error('Unggah foto gagal. Periksa koneksi lalu coba lagi.'); }
       setPhotos((prev) =>
         prev.map((p) => (p.id === itemId ? { ...p, status: 'done' as const, url: prep.publicUrl, key: prep.key } : p)),
       );

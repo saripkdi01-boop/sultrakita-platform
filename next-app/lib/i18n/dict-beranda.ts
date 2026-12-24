@@ -35,6 +35,35 @@ brTrustDesc: "SUKI menjaga agar cerita, usaha, dan koneksi lokal tetap dekat, re
 brTrust1: "Profil dan usaha dapat diverifikasi",
 brTrust2: "Konten dapat dilaporkan",
 brTrust3: "Aksi warga tetap transparan",
+brHeading: "SUKI Apps — Kabar warga Sulawesi Tenggara",
+brTabsLabel: "Pilih daftar cerita",
+brTabRecommended: "Rekomendasi",
+brTabFollowing: "Mengikuti",
+brFollowingEmpty: "Belum ada cerita dari yang kamu ikuti.",
+brFollowingEmptyHint: "Ikuti warga dari tab Rekomendasi.",
+brLoginSavedTitle: "Masuk untuk melihat simpananmu.",
+brLoginFollowingTitle: "Masuk untuk melihat yang kamu ikuti.",
+brLoginHint: "Tab Rekomendasi tetap bisa dibaca tanpa masuk.",
+brLoginCta: "Masuk",
+brLoadMore: "Muat lagi",
+brNewsJump: "Ke Portal Berita",
+// ---- StudioStrip.tsx ----
+brOfferLabel: "Jasa website Suki Studio",
+brStripTitle: "SUKI · Kabar warga Sultra",
+brStripSub: "Website mulai Rp99.000",
+brStripOpen: "Harga & karya",
+brStripClosePanel: "Tutup",
+brStripDismiss: "Tutup info jasa website",
+brWhatsApp: "WhatsApp",
+brCardTitle: "Butuh website usaha?",
+brCardSub: "Suki Studio · mulai Rp99.000",
+brOfferHint: "Ketuk paket, lalu pesan.",
+brPerMonth: "/bulan",
+brWarranty: "Garansi bug 30 hari",
+brOrderCta: "Pesan {name} via WhatsApp",
+brWorksTitle: "Karya live",
+brDemoLabel: "DEMO · DATA FIKTIF",
+brFounderProfile: "Profil founder",
 // ---- CreatePostInput.tsx ----
 brCreatePost: "Buat postingan",
 brComposerPh: "Ceritakan kabar Sultra hari ini…",
@@ -193,8 +222,16 @@ export const dictBeranda: Record<string, Record<string, string>> = {
 };
 
 /** Ambil label beranda untuk bahasa aktif (fallback ke Indonesia). */
+const merged = new Map<string, Record<string, string>>();
+
+/** Label bahasa aktif, fallback per kunci ke Indonesia. */
 export function getBerandaLabels(language: string): Record<string, string> {
-  return dictBeranda[language] ?? dictBeranda.id;
+  let labels = merged.get(language);
+  if (!labels) {
+    labels = { ...dictBeranda.id, ...(dictBeranda[language] ?? {}) };
+    merged.set(language, labels);
+  }
+  return labels;
 }
 
 /** Daftar semua kunci beranda (untuk validasi kelengkapan terjemahan). */

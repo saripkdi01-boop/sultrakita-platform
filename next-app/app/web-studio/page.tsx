@@ -26,6 +26,7 @@ import {
   Clock3,
   Coffee,
   Footprints,
+  Gift,
   Globe,
   Home,
   LayoutDashboard,
@@ -44,6 +45,7 @@ import {
   Sparkles,
   Star,
   Store,
+  Tag,
   User,
   Wallet,
   Wrench,
@@ -68,127 +70,32 @@ type Paket = {
   ikon: typeof Globe;
 };
 
-// Harga diseragamkan (keputusan owner 26 Nov 2026): SATU HARGA, DUA MATA UANG —
-// sama dengan beranda (lib/homepage/content.ts) dan Suki Studio (USD). Fitur tiap
-// paket diterjemahkan dari halaman Studio, bukan dikarang.
 const PAKETS: Paket[] = [
-  {
-    id: 'website',
-    nama: 'Website',
-    harga: 'Rp 2,5 jt',
-    periode: 'sekali bayar',
-    deskripsi: 'Website premium minimal 5 halaman yang siap menjual produk/jasamu. Setara $149.',
-    fitur: [
-      'Website premium 5+ halaman',
-      'Desain mobile-first dengan animasi',
-      'Integrasi kontak & WhatsApp',
-      'Pengaturan SEO dasar',
-    ],
-    waktu: '±2 hari kerja',
-    ikon: Rocket,
-  },
-  {
-    id: 'ai-web-app',
-    nama: 'AI Web App',
-    harga: 'Rp 5 jt',
-    periode: 'sekali bayar',
-    deskripsi: 'Website plus fitur AI, toko online atau booking. Setara $299.',
-    fitur: [
-      'Semua yang ada di paket Website',
-      'Chat AI & fitur pintar bawaan',
-      'Toko online atau sistem booking',
-      'Analitik + SEO lanjutan',
-      'Dukungan prioritas 30 hari',
-    ],
-    waktu: 'maksimal 1 minggu',
-    ikon: Sparkles,
-  },
-  {
-    id: 'saas',
-    nama: 'SaaS Platform',
-    harga: 'Rp 8 jt',
-    periode: 'sekali bayar',
-    deskripsi: 'Web app atau produk SaaS custom sesuai alur bisnismu. Setara $499.',
-    fitur: [
-      'Web app atau produk SaaS',
-      'Login, database, dan dashboard',
-      'Integrasi fitur AI',
-      'Dukungan prioritas 90 hari',
-    ],
-    waktu: 'maksimal 1 minggu',
-    ikon: LayoutDashboard,
-  },
-  {
-    id: 'care-plan',
-    nama: 'Care Plan',
-    // Owner baru menetapkan harga dolar; rupiah belum ditetapkan — jangan dikarang.
-    harga: '$29',
-    periode: '/bulan',
-    deskripsi: 'Website-mu kami rawat: aman, ter-backup, dan selalu up-to-date. Opsional, bisa berhenti kapan saja.',
-    fitur: [
-      'Hosting & cek uptime',
-      'Backup rutin',
-      'Update keamanan',
-      'Perubahan konten kecil',
-    ],
-    waktu: 'Periode bulanan',
-    ikon: Wrench,
-  },
+  { id: 'landing-page', nama: 'Landing Page', harga: 'Rp99.000', periode: '', deskripsi: 'Satu halaman untuk satu penawaran.', fitur: ['Tampilan untuk HP', 'Tombol WhatsApp'], waktu: 'Disepakati saat konsultasi', ikon: Rocket },
+  { id: 'company-profile', nama: 'Company Profile', harga: 'Rp299.000', periode: '', deskripsi: 'Profil usaha yang rapi.', fitur: ['Profil dan layanan', 'Kontak WhatsApp'], waktu: 'Disepakati saat konsultasi', ikon: Globe },
+  { id: 'toko-online', nama: 'Toko Online', harga: 'Rp499.000', periode: '', deskripsi: 'Katalog produkmu sendiri.', fitur: ['Katalog produk', 'Pesan lewat WhatsApp'], waktu: 'Disepakati saat konsultasi', ikon: Store },
+  { id: 'web-aplikasi', nama: 'Custom Web Application', harga: 'Rp999.000', periode: '', deskripsi: 'Sistem sesuai alur kerjamu.', fitur: ['Lingkup disepakati tertulis'], waktu: 'Disepakati saat konsultasi', ikon: LayoutDashboard },
+  { id: 'care-plan', nama: 'Care', harga: 'Rp49.000', periode: '/bulan', deskripsi: 'Perawatan bulanan.', fitur: ['Lingkup perawatan disepakati di awal'], waktu: 'Periode bulanan', ikon: Wrench },
 ];
 
 /** Sudah termasuk di SEMUA paket — dari keunggulan "Harga transparan". */
 const TERMASUK = [
-  { ikon: Globe, teks: 'Domain 1 tahun' },
-  { ikon: Server, teks: 'Hosting 1 tahun' },
-  { ikon: Lock, teks: 'Sertifikat SSL' },
-  { ikon: BadgeCheck, teks: 'Tanpa biaya tersembunyi' },
+  { ikon: ShieldCheck, teks: 'Garansi bug 30 hari' },
+  { ikon: BadgeCheck, teks: 'Harga terbuka' },
 ];
 
 /** Alur pemesanan — diringkas dari FAQ (sistem pembayaran & garansi). */
 const LANGKAH = [
-  {
-    ikon: MessagesSquare,
-    judul: 'Konsultasi via WhatsApp',
-    teks: 'Ceritakan kebutuhanmu via WhatsApp. Kami rekomendasikan paket yang paling pas — tanpa komitmen.',
-  },
-  {
-    ikon: Wallet,
-    judul: 'DP 50% sebagai tanda jadi',
-    teks: 'Harga disepakati transparan di muka dalam rupiah. Pelunasan setelah website selesai, sebelum go-live.',
-  },
-  {
-    ikon: PenTool,
-    judul: 'Pengerjaan + 2× revisi',
-    teks: 'Desain dikerjakan sesuai estimasi waktu tiap paket, termasuk 2× revisi desain.',
-  },
-  {
-    ikon: Rocket,
-    judul: 'Go-live + garansi 30 hari',
-    teks: 'Website diserahkan setelah lunas. Setiap bug/error kami perbaiki gratis selama 30 hari.',
-  },
+  { ikon: MessagesSquare, judul: 'Konsultasi', teks: 'Ceritakan kebutuhanmu lewat WhatsApp.' },
+  { ikon: Wallet, judul: 'Sepakati', teks: 'Lingkup, jadwal, dan pembayaran disepakati sebelum mulai.' },
+  { ikon: PenTool, judul: 'Pengerjaan', teks: 'Website dikerjakan sesuai kesepakatan.' },
+  { ikon: Rocket, judul: 'Serah terima', teks: 'Garansi bug 30 hari.' },
 ];
 
 const KEUNGGULAN = [
-  {
-    ikon: MessagesSquare,
-    judul: 'Konsultasi tanpa komitmen',
-    teks: 'Ceritakan kebutuhanmu via WhatsApp. Kami beri rekomendasi paket yang paling pas — bahkan kalau jawabannya "belum butuh website".',
-  },
-  {
-    ikon: BadgeCheck,
-    judul: 'Harga transparan',
-    teks: 'Harga yang tertera sudah termasuk domain, hosting 1 tahun, dan SSL. Tidak ada biaya tersembunyi di tengah jalan.',
-  },
-  {
-    ikon: ShieldCheck,
-    judul: 'Garansi bug 30 hari',
-    teks: 'Setelah serah terima, setiap bug/error kami perbaiki gratis selama 30 hari. Website diserahkan setelah lunas.',
-  },
-  {
-    ikon: Sparkles,
-    judul: 'Teknologi modern',
-    teks: 'Dibangun dengan teknologi web modern yang sama dengan SUKI Apps — cepat dibuka di HP maupun laptop.',
-  },
+  { ikon: BadgeCheck, judul: 'Harga terbuka', teks: 'Harga paket tertera sejak awal.' },
+  { ikon: ShieldCheck, judul: 'Garansi bug 30 hari', teks: 'Untuk bug setelah serah terima.' },
+  { ikon: MessagesSquare, judul: 'Langsung WhatsApp', teks: 'Tanya dulu sebelum memesan.' },
 ];
 
 /**
@@ -248,46 +155,15 @@ const MP_MINI_PRODUK = [
   { nama: 'iPhone 12 Bekas Mulus', harga: 'Rp6,75 jt', kota: 'Kendari', rating: '4.6', ikon: Smartphone, g: 'g6' },
 ];
 
-/** Tabel banding — klaim jujur dan dapat dipertahankan. */
-const BANDING_KOLOM = ['SUKI Web Studio', 'Bikin Sendiri', 'Builder Luar Negeri'];const BANDING_BARIS: { label: string; nilai: ('ya' | 'sebagian' | 'tidak')[] }[] = [
-  { label: 'Didampingi dari konsultasi sampai go-live', nilai: ['ya', 'tidak', 'sebagian'] },
-  { label: 'Bahasa Indonesia & support lokal via WhatsApp', nilai: ['ya', 'tidak', 'tidak'] },
-  { label: 'Harga rupiah, sekali bayar, tanpa biaya tersembunyi', nilai: ['ya', 'sebagian', 'tidak'] },
-  { label: 'Revisi desain 2× sudah termasuk', nilai: ['ya', 'tidak', 'tidak'] },
-  { label: 'Garansi perbaikan bug 30 hari', nilai: ['ya', 'tidak', 'tidak'] },
-  { label: 'Tanpa perlu bisa coding / utak-atik teknis', nilai: ['ya', 'tidak', 'sebagian'] },
-];
-const BANDING_CATATAN =
-  '“Sebagian” artinya tersedia tapi terbatas — misalnya builder luar negeri umumnya berbahasa Inggris dan berlangganan bulanan dalam USD, sedangkan bikin sendiri gratis tapi menuntut waktu dan kemauan belajar.';
-
-const FAQS = [  {
-    q: 'Bagaimana sistem pembayarannya?',
-    a: 'DP 50% di awal sebagai tanda jadi, pelunasan setelah website selesai dan sebelum go-live. Harga belum termasuk PPN 11% untuk kebutuhan faktur perusahaan.',
-  },
-  {
-    q: 'Berapa kali saya bisa revisi desain?',
-    a: 'Setiap paket termasuk 2× revisi desain. Revisi tambahan dihitung per revisi dengan tarif yang disepakati di muka — jadi tidak ada kejutan.',
-  },
-  {
-    q: 'Apakah ada garansi setelah website jadi?',
-    a: 'Ya. Kami memberi garansi perbaikan bug selama 30 hari setelah serah terima. Penambahan fitur baru di luar scope awal dihitung sebagai project terpisah.',
-  },
-  {
-    q: 'Berapa lama pengerjaannya?',
-    a: 'Website ±2 hari kerja; AI Web App dan SaaS Platform maksimal 1 minggu. Waktu dihitung sejak materi konten (logo, foto, teks) kami terima lengkap.',
-  },
-  {
-    q: 'Apakah ada biaya tahunan setelah website jadi?',
-    a: 'Ya, untuk perpanjangan domain & hosting mulai tahun kedua — mulai dari sekitar Rp 1 juta/tahun tergantung paket. Kami mengingatkan sebelum jatuh tempo.',
-  },
-  {
-    q: 'Bisakah saya update konten sendiri?',
-    a: 'Bisa. Kebutuhan update konten mandiri (admin panel/dashboard) kita sepakati saat konsultasi sesuai paket yang dipilih — paket SaaS Platform sudah termasuk login, database, dan dashboard.',
-  },
+const FAQS = [
+  { q: 'Bagaimana pembayarannya?', a: 'Ketentuan pembayaran disampaikan dan disepakati sebelum pengerjaan dimulai.' },
+  { q: 'Berapa lama pengerjaannya?', a: 'Tergantung paket dan kelengkapan materi. Jadwal disepakati saat konsultasi.' },
+  { q: 'Apakah domain dan hosting termasuk?', a: 'Tanyakan saat konsultasi. Biayanya dijelaskan sebelum kamu memesan.' },
+  { q: 'Apakah ada garansi?', a: 'Ya, garansi bug 30 hari. Fitur baru di luar lingkup awal dibahas terpisah.' },
 ];
 
 const KONSULTASI_TEXT =
-  'Halo SUKI Web Studio! Saya ingin konsultasi tentang pembuatan website untuk bisnis saya.';
+  'Halo SUKI Web Studio! Saya ingin konsultasi gratis tentang pembuatan website untuk bisnis saya.';
 
 function formatOrder(nama: string, wa: string, usaha: string, paket: Paket, kebutuhan: string): string {
   const baris = [
@@ -296,7 +172,7 @@ function formatOrder(nama: string, wa: string, usaha: string, paket: Paket, kebu
     `Nama: ${nama}`,
     `No. WA/HP: ${wa}`,
     usaha ? `Jenis usaha: ${usaha}` : 'Jenis usaha: -',
-    `Paket: ${paket.nama} (${paket.harga}${paket.periode === '/bulan' ? '/bln' : ''})`,
+    `Paket: ${paket.nama} ${paket.harga}${paket.periode === '/bulan' ? '/bulan' : ''}`,
     kebutuhan ? `Kebutuhan:\n${kebutuhan}` : 'Kebutuhan: -',
     '',
     'Mohon info langkah selanjutnya. Terima kasih.',
@@ -374,7 +250,7 @@ export default function WebStudioPage() {
   const paketId = useId();
   const kebutuhanId = useId();
 
-  const [paketTerpilih, setPaketTerpilih] = useState<string>('ai-web-app');
+  const [paketTerpilih, setPaketTerpilih] = useState<string>('toko-online');
   const [nama, setNama] = useState('');
   const [wa, setWa] = useState('');
   const [usaha, setUsaha] = useState('');
@@ -563,7 +439,7 @@ export default function WebStudioPage() {
                   rel="noopener noreferrer"
                 >
                   <MessagesSquare size={18} aria-hidden />
-                  Chat WhatsApp
+                  Konsultasi Gratis
                 </a>
               ) : null}
               <a
@@ -579,22 +455,8 @@ export default function WebStudioPage() {
               </a>
             </div>
             <ul className="sws-jaminan" aria-label="Jaminan SUKI Web Studio">
-              <li>
-                <BadgeCheck size={17} aria-hidden />
-                <span>Harga transparan dalam rupiah</span>
-              </li>
-              <li>
-                <ShieldCheck size={17} aria-hidden />
-                <span>Garansi bug 30 hari</span>
-              </li>
-              <li>
-                <PenTool size={17} aria-hidden />
-                <span>2× revisi desain</span>
-              </li>
-              <li>
-                <Server size={17} aria-hidden />
-                <span>Domain &amp; hosting 1 tahun termasuk</span>
-              </li>
+              <li><BadgeCheck size={17} /> <span>Harga terbuka</span></li>
+              <li><ShieldCheck size={17} /> <span>Garansi bug 30 hari</span></li>
             </ul>
             </div>
             <div className="sws-hero-visual" aria-hidden="true">
@@ -647,8 +509,8 @@ export default function WebStudioPage() {
             <p className="sws-seksi-kicker sws-reveal">Harga transparan</p>
             <h2 id="sws-paket-judul" className="sws-reveal">Pilih paket yang pas untuk bisnismu</h2>
             <p className="sws-lead sws-reveal">
-              Harga yang sama, dalam rupiah untuk Indonesia dan dolar untuk klien
-              internasional. Sekali bayar — kecuali Care Plan yang bulanan.
+              Semua harga dalam rupiah dan sekali bayar — kecuali Care Plan yang
+              bersifat bulanan. Tanpa biaya tersembunyi.
             </p>
             <div className="sws-grid">
               {PAKETS.map((p, idx) => {
@@ -672,9 +534,9 @@ export default function WebStudioPage() {
                       </div>
                     </div>
                     <p className="sws-harga">
-                      {p.periode === 'harga mulai' ? (
+                      {p.periode === '/bulan' ? null : (
                         <span className="sws-harga-mulai">mulai</span>
-                      ) : null}
+                      )}
                       <strong>{p.harga}</strong>
                       {p.periode === '/bulan' ? (
                         <span className="sws-harga-periode">/bulan</span>
@@ -769,10 +631,20 @@ export default function WebStudioPage() {
             <p className="sws-sc-note sws-reveal">
               <BadgeCheck size={16} aria-hidden />
               <span>
-                Portofolio klien nyata akan tampil di sini setelah project pertama selesai —
-                tanpa logo atau testimoni karangan.
+                Project klien nyata pertama kami sudah berjalan — lihat di seksi
+                portofolio tepat di bawah. Tanpa logo atau testimoni karangan.
               </span>
             </p>
+          </div>
+        </section>
+        <section className="sws-seksi" aria-labelledby="sws-karya">
+          <div className="sws-wrap">
+            <h2 id="sws-karya">Karya live</h2>
+            <div className="sws-cta-row">
+              <a className="sws-btn sws-btn-primary" href="https://suki-studio-web.vercel.app/" target="_blank" rel="noopener noreferrer">Suki Studio Web ↗</a>
+              <a className="sws-btn sws-btn-primary" href="https://propertiku-zeta.vercel.app/" target="_blank" rel="noopener noreferrer">Propertiku · DEMO · DATA FIKTIF ↗</a>
+              <a className="sws-btn sws-btn-primary" href="https://pit-property.vercel.app/" target="_blank" rel="noopener noreferrer">Pit Property ↗</a>
+            </div>
           </div>
         </section>
 
@@ -822,48 +694,6 @@ export default function WebStudioPage() {
                 );
               })}
             </div>
-          </div>
-        </section>
-
-        {/* BANDINGKAN — SUKI vs alternatif, klaim jujur */}
-        <section className="sws-seksi sws-seksi-alternatif" aria-labelledby="sws-banding-judul">
-          <div className="sws-wrap">
-            <p className="sws-seksi-kicker sws-reveal">Bandingkan</p>
-            <h2 id="sws-banding-judul" className="sws-reveal">Kenapa tidak bikin sendiri saja?</h2>
-            <p className="sws-lead sws-reveal">
-              Pertanyaan yang wajar. Ini perbandingan jujurnya.
-            </p>
-            <div className="sws-banding-scroll sws-reveal">
-              <table className="sws-banding">
-                <thead>
-                  <tr>
-                    <th scope="col"><span className="sws-sr">Kriteria</span></th>
-                    {BANDING_KOLOM.map((k, i) => (
-                      <th key={k} scope="col" className={i === 0 ? 'sws-banding-col-suki' : ''}>{k}</th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody>
-                  {BANDING_BARIS.map((b) => (
-                    <tr key={b.label}>
-                      <th scope="row">{b.label}</th>
-                      {b.nilai.map((n, i) => (
-                        <td key={i} className={i === 0 ? 'sws-banding-col-suki' : ''}>
-                          {n === 'ya' ? (
-                            <span className="sws-nilai sws-nilai-ya" role="img" aria-label="Ya"><Check size={18} aria-hidden /></span>
-                          ) : n === 'sebagian' ? (
-                            <span className="sws-nilai sws-nilai-sebagian" role="img" aria-label="Sebagian"><Minus size={18} aria-hidden /></span>
-                          ) : (
-                            <span className="sws-nilai sws-nilai-tidak" role="img" aria-label="Tidak"><X size={18} aria-hidden /></span>
-                          )}
-                        </td>
-                      ))}
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-            <p className="sws-banding-catatan sws-reveal">{BANDING_CATATAN}</p>
           </div>
         </section>
 
@@ -925,7 +755,7 @@ export default function WebStudioPage() {
                 >
                   {PAKETS.map((p) => (
                     <option key={p.id} value={p.id}>
-                      {p.nama} — {p.harga}
+                      {p.nama} — mulai {p.harga}
                       {p.periode === '/bulan' ? '/bln' : ''}
                     </option>
                   ))}
@@ -963,7 +793,7 @@ export default function WebStudioPage() {
             <div>
               <h2 id="sws-cta-judul" className="sws-reveal">Masih ragu paket mana yang cocok?</h2>
               <p>
-                Ngobrol dulu via WhatsApp. Ceritakan bisnismu — kami bantu petakan
+                Ngobrol dulu, gratis. Ceritakan bisnismu — kami bantu petakan
                 kebutuhan dan rekomendasikan paket yang paling pas, tanpa komitmen.
               </p>
             </div>
@@ -975,7 +805,7 @@ export default function WebStudioPage() {
                 rel="noopener noreferrer"
               >
                 <MessagesSquare size={18} aria-hidden />
-                Chat WhatsApp
+                Konsultasi Gratis
               </a>
             ) : null}
           </div>
@@ -1023,7 +853,7 @@ export default function WebStudioPage() {
               rel="noopener noreferrer"
             >
               <MessagesSquare size={17} aria-hidden />
-              Chat WhatsApp
+              Konsultasi Gratis
             </a>
           ) : null}
         </div>
