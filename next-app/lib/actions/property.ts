@@ -195,9 +195,9 @@ async function notifySellerOfInquiry(propertyId: string, inquiryId: string, mess
 export async function getSimilarProperties(property: { id: string; category?: PropertyInput['category']; district?: string; price?: number; regency_name?: string; regencyName?: string }) {
   try {
     const result = await getProperties({ category: property.category });
-    if (!result.ok || !Array.isArray(result.data)) return [];
+    if (!result.ok || !Array.isArray(result.data)) return { ok: true as const, data: [] as any[] };
     const price = Number(property.price) || 0;
-    return (result.data as any[])
+    return { ok: true as const, data: (result.data as any[])
       .filter(item => String(item.id) !== String(property.id))
       .map(item => {
         let score = 0;
@@ -212,8 +212,8 @@ export async function getSimilarProperties(property: { id: string; category?: Pr
       .filter(entry => entry.score > 0)
       .sort((a, b) => b.score - a.score)
       .slice(0, 4)
-      .map(entry => entry.item);
+      .map(entry => entry.item) };
   } catch {
-    return [];
+    return { ok: false as const, data: [] as any[] };
   }
 }
