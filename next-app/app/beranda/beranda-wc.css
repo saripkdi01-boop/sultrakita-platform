@@ -1,42 +1,60 @@
 /* ==========================================================================
-   WORLD-CLASS OVERHAUL — layer "Teluk Senja" untuk /beranda
-   Tidak mengubah logika feed; hanya permukaan.
+   Layer visual /beranda: burgundy, plum, amber. Tidak mengubah logika feed.
    ========================================================================== */
 @import '../wc-overhaul.css';
 
-/* Latar halaman: sentuhan aurora sangat halus */
 .beranda-v4-page {
+  --sk-brand: #9f1239;
+  --sk-brand-hover: #7f0f2e;
+  --sk-brand-soft: #fdf0f3;
+  --sk-teal: #7e22ce;
+  --sk-teal-soft: #f5ecfd;
+  --sk-focus: #7e22ce;
+  --wc-shimmer: linear-gradient(90deg, #f3e8ee 25%, #fdeccb 50%, #f3e8ee 75%);
   background:
-    radial-gradient(800px 380px at 85% 0%, rgba(14, 98, 88, 0.07), transparent 60%),
-    radial-gradient(600px 320px at 5% 12%, rgba(212, 175, 55, 0.06), transparent 60%);
+    radial-gradient(800px 380px at 85% 0%, rgba(159, 18, 57, 0.07), transparent 60%),
+    radial-gradient(600px 320px at 5% 12%, rgba(245, 158, 11, 0.07), transparent 60%);
 }
 .dark .beranda-v4-page {
+  --sk-brand: #fbbf24;
+  --sk-brand-hover: #fcd34d;
+  --sk-brand-soft: #3b1526;
+  --sk-teal: #d8b4fe;
+  --sk-teal-soft: #2e1a47;
+  --sk-focus: #fcd34d;
+  --wc-shimmer: linear-gradient(90deg, #241634 25%, #43213a 50%, #241634 75%);
   background:
-    radial-gradient(900px 420px at 85% 0%, rgba(20, 101, 91, 0.22), transparent 62%),
-    radial-gradient(640px 340px at 5% 12%, rgba(212, 175, 55, 0.05), transparent 60%);
+    radial-gradient(900px 420px at 85% 0%, rgba(159, 18, 57, 0.22), transparent 62%),
+    radial-gradient(640px 340px at 5% 12%, rgba(126, 34, 206, 0.14), transparent 60%);
 }
 
-/* Komposer: pemicu kaca */
 .skc-trigger {
-  background: var(--wc-glass-bg) !important;
-  border: 1px solid var(--wc-glass-line) !important;
-  backdrop-filter: blur(var(--wc-glass-blur));
-  -webkit-backdrop-filter: blur(var(--wc-glass-blur));
+  background: var(--sk-surface, #fff) !important;
+  border: 1px solid var(--sk-line, #e7e5e4) !important;
   box-shadow: var(--wc-glass-shadow) !important;
   border-radius: var(--sk-r-xl) !important;
   transition: transform var(--sk-d-base) var(--sk-ease), box-shadow var(--sk-d-base) var(--sk-ease);
 }
-.skc-trigger:hover {
-  transform: translateY(-2px);
-  box-shadow: var(--wc-shadow-lift) !important;
+
+.beranda-v4-main > ul > li {
+  border-radius: var(--sk-r-lg);
+  transition: background var(--sk-d-base) var(--sk-ease);
 }
 
-/* Kartu postingan kini berbingkai sendiri (feed.module.css .postCard);
-   ruang napas di atas komposer agar tidak menempel ke header. */
-.beranda-v4-main { padding-top: 16px; }
-.beranda-v4-main > .skc-trigger,
-.beranda-v4-main > [class*="composer"] { margin-bottom: 16px; }
+@media (hover: hover) {
+  .skc-trigger:hover {
+    transform: translateY(-2px);
+    box-shadow: var(--wc-shadow-lift) !important;
+  }
+  .beranda-v4-main > ul > li:hover { background: var(--wc-glass-bg); }
+}
+
+.beranda-v4-page :is(a, button):focus-visible {
+  outline: 2px solid var(--sk-focus);
+  outline-offset: 2px;
+}
 
 @media (prefers-reduced-motion: reduce) {
+  .skc-trigger, .beranda-v4-main > ul > li { transition: none; }
   .skc-trigger:hover { transform: none; }
 }

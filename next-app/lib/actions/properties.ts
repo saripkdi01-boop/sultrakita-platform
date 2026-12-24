@@ -21,12 +21,6 @@ export async function getProperties(filters: { category?: string; district?: str
   return (data || []) as Property[];
 }
 
-export async function getPropertyById(id: string) {
-  const { data, error } = await (await getServerSupabase()).from('properties').select('*, seller:profiles!seller_id(full_name,avatar_url,phone)').eq('id', id).single();
-  if (error) throw error;
-  return data;
-}
-
 export async function createProperty(propertyData: Record<string, unknown>) {
   return createPropertyRecord(propertyData);
 }

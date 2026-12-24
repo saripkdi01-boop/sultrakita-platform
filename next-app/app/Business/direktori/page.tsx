@@ -53,10 +53,10 @@ export default async function DirektoriPage({
     items = result.items ?? [];
     total = result.total ?? 0;
     totalPages = Math.max(1, result.totalPages ?? 1);
-  } catch {
-    items = [];
-    total = 0;
-    totalPages = 1;
+  } catch (error) {
+    // Tabel belum ada atau halaman di luar jangkauan: tampilkan daftar kosong.
+    const code = (error as { code?: string } | null)?.code;
+    if (!['PGRST205', '42P01', 'PGRST103'].includes(code ?? '')) throw error;
   }
 
   return (

@@ -1,0 +1,85 @@
+.box {
+  position: relative;
+  margin: 0 0 10px;
+  padding: 10px 12px;
+  border: 1px solid #ffffff2e;
+  border-radius: 16px;
+  background: linear-gradient(135deg, #5f1735, #2b1541 55%, #141d40);
+  color: #fff7ed;
+}
+.head, .headDismiss { display: flex; flex-direction: column; line-height: 1.3; }
+.headDismiss { padding-right: 40px; }
+.head strong, .headDismiss strong { font-size: 15px; }
+.head span, .headDismiss span { font-size: 13px; color: #ffe4c7; }
+.close {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+.actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
+.ghost, .primary {
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 6px 10px;
+  border-radius: 12px;
+  font-size: 13.5px;
+  font-weight: 800;
+  text-align: center;
+  text-decoration: none;
+  cursor: pointer;
+}
+.ghost { border: 1px solid #fbbf2499; background: transparent; color: #fcd34d; }
+.primary { border: 0; background: #fbbf24; color: #2a1200; }
+.panel { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; }
+.panel p { margin: 0; font-size: 12.5px; color: #e9dcf5; }
+.prices { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.price {
+  min-width: 0;
+  min-height: 60px;
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  text-align: left;
+  border: 2px solid #ffffff26;
+  border-radius: 12px;
+  background: #ffffff0d;
+  color: inherit;
+  cursor: pointer;
+}
+.price span { font-size: 12px; }
+.price b { font-size: 16px; }
+.price[aria-pressed='true'] { border-color: #fbbf24; background: #9f123966; }
+.works { list-style: none; margin: 0; padding: 0; }
+.works a {
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  border-top: 1px solid #ffffff1f;
+  color: inherit;
+  font-size: 13.5px;
+  text-decoration: none;
+}
+.works em {
+  padding: 3px 7px;
+  border-radius: 99px;
+  background: #fbbf24;
+  color: #2a1200;
+  font-size: 10px;
+  font-style: normal;
+  font-weight: 900;
+}
+.box button:focus-visible, .box a:focus-visible { outline: 3px solid #fcd34d; outline-offset: 2px; }

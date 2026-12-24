@@ -10,9 +10,6 @@
 // TODO(launch): bila nanti semua flag dikelola DB, hapus fallback env
 // NEXT_PUBLIC_ENABLE_FACEBOOK_LOGIN dan andalkan site_settings sepenuhnya.
 
-const CACHE_TTL_MS = 60_000;
-let flagsCache: { value: Record<string, unknown>; at: number } | null = null;
-
 function envFallback(): Record<string, unknown> {
   return {
     // Backward-compatible dengan branch upgrade/launch-hide-facebook-login:
@@ -28,7 +25,8 @@ async function readFlagsFromDb(): Promise<Record<string, unknown> | null> {
   try {
     const res = await fetch(`${url}/rest/v1/site_settings?select=key,value`, {
       headers: { apikey: key, Authorization: `Bearer ${key}` },
-      cache: 'no-store',
+      next: { revalidate: 300 },
+      signal: AbortSignal.timeout(3000),
     });
     if (!res.ok) return null;
     const rows = (await res.json()) as Array<{ key: string; value: unknown }>;
@@ -42,13 +40,9 @@ async function readFlagsFromDb(): Promise<Record<string, unknown> | null> {
 
 /** Semua flag sebagai map key -> value (value apa adanya dari JSONB). */
 export async function getFeatureFlags(): Promise<Record<string, unknown>> {
-  const now = Date.now();
-  if (flagsCache && now - flagsCache.at < CACHE_TTL_MS) return flagsCache.value;
   const fromDb = await readFlagsFromDb();
   // DB menang atas env; env hanya mengisi key yang belum ada di DB.
-  const merged = { ...envFallback(), ...(fromDb ?? {}) };
-  flagsCache = { value: merged, at: now };
-  return merged;
+  return { ...envFallback(), ...(fromDb ?? {}) };
 }
 
 /** Flag boolean spesifik dengan default bila tidak ada. */
