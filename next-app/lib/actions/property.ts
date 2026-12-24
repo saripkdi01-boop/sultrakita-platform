@@ -53,10 +53,11 @@ export async function getProperties(filters: { category?: PropertyInput['categor
     if (filters.search) { const term = filters.search.replace(/[%_,()]/g, ' ').trim().slice(0, 80); if (term) query = query.or(`title.ilike.%${term}%,description.ilike.%${term}%`); }
     const pageSize = Math.min(Math.max(filters.pageSize ?? 60, 1), 100);
     const page = Math.max(filters.page ?? 1, 1);
-    query = query.range((page - 1) * pageSize, page * pageSize - 1);
+    query = query.range((page - 1) * pageSize, page * pageSize);
     const { data, error } = await query;
     if (error) throw error;
-    return { ok: true as const, data: data || [] };
+    const rows = data || [];
+    return { ok: true as const, data: rows.slice(0, pageSize), hasMore: rows.length > pageSize };
   } catch (error) {
     return { ok: false as const, error: errorMessage(error), data: [] };
   }
