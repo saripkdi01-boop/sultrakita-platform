@@ -2,8 +2,9 @@
  * Konten homepage Suki Apps (sukiapps.web.id) — satu sumber kebenaran.
  *
  * Aturan kejujuran (master prompt homepage v2 + prompt Ren v1, 26 Nov 2026):
- * - Harga: SATU HARGA, DUA MATA UANG (keputusan owner 26 Nov 2026). Jangan ubah
- *   tanpa keputusan Kiki. Rp 99rb dan $290 sebagai harga awal SUDAH DIBUANG.
+ * - Harga mulai: Rp99.000 / $290 (keputusan Suki 26 Des 2026, menggantikan
+ *   klaim Rp 2,5 jt / $149). Paket lain belum dipetakan ulang ke daftar harga
+ *   tercatat; jangan ubah tanpa keputusan Suki.
  * - Fitur tiap paket diterjemahkan dari halaman Studio (public/suki-studio/index.html),
  *   bukan dikarang.
  * - Portofolio: tiga produk yang benar-benar live (sama dengan seksi "Work" di Studio).
@@ -90,7 +91,7 @@ export const TIERS: Tier[] = [
   {
     id: 'website',
     name: 'Website',
-    price: { idr: 'Rp 2,5 jt', usd: '$149' },
+    price: { idr: 'Rp99.000', usd: '$290' },
     meta: 'Sekali bayar · 5+ halaman · tayang ±2 hari',
     features: [
       'Website premium 5+ halaman',
@@ -150,7 +151,7 @@ export const MARKET_ANCHOR = {
   rows: [
     { label: 'Agensi kreatif premium', value: 'mulai $50.000' },
     { label: 'Rentang pasar desain web (data WebFX)', value: '$1.000 – $30.000' },
-    { label: 'Suki Studio — harga tetap', value: '$149 – $499', ours: true },
+    { label: 'Suki Studio — harga tetap', value: '$290 – $499', ours: true },
   ],
   source:
     'Angka pasar adalah rentang yang dipublikasikan penyedia sendiri (dicek Oktober 2026) — untuk menunjukkan selisih, bukan hasil kerja kami.',
