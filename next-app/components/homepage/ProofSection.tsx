@@ -110,7 +110,9 @@ export function ProofSection() {
           </>
         )}
 
+        {(TESTIMONIAL.verified || showFamilyPhoto) && (
         <div className={`hm-proof-strip hm-reveal${showFamilyPhoto ? ' has-photo' : ''}`}>
+          {TESTIMONIAL.verified && (
           <figure className="hm-testimonial" data-verified={TESTIMONIAL.verified}>
             <Quote size={28} aria-hidden="true" />
             <blockquote>{TESTIMONIAL.quote}</blockquote>
@@ -120,6 +122,7 @@ export function ProofSection() {
                 : TESTIMONIAL.pendingNote}
             </figcaption>
           </figure>
+          )}
           {showFamilyPhoto && (
             <figure className="hm-proof-photo">
               <div className="hm-proof-photo-frame">
@@ -129,6 +132,7 @@ export function ProofSection() {
             </figure>
           )}
         </div>
+        )}
       </div>
     </section>
   );
